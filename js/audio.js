@@ -95,8 +95,8 @@ const loopWav = (k, u, v) => got(u).then((r) => r.arrayBuffer()).then((b) => ctx
 // --- запасная музыка: неспешный сити-поп, собирается из аккордов на лету
 function music() {
   synG = N('Gain', { gain: 0 }); synG.connect(mus); const re = () => menuMusic(menuOn);
-  if (location.hostname.endsWith('github.io')) re(); else loopWav('menu', 'sfx/menu.wav', 1.15).catch(() => long('menu', 'sfx/menu.m4a', 1.15)).catch(() => {}).finally(re);
-  long('race', 'sfx/race.m4a', 0.75).catch(() => {}).finally(re); myReady.then(() => { myPlug('menu'); myPlug('race'); });
+  const site = location.hostname.endsWith('github.io'); if (site) re(); else loopWav('menu', 'sfx/menu.wav', 1.15).catch(() => long('menu', 'sfx/menu.m4a', 1.15)).catch(() => {}).finally(re);
+  (site ? Promise.reject() : long('race', 'sfx/local.race.m4a', 0.75)).catch(() => long('race', 'sfx/race.m4a', 0.75)).catch(() => {}).finally(re); myReady.then(() => { myPlug('menu'); myPlug('race'); });
   const bpm = 92, s16 = 60 / bpm / 4, mid = (m) => 440 * 2 ** ((m - 69) / 12), CH = [[41, [57, 60, 64, 67]], [40, [56, 59, 62, 67]], [45, [55, 60, 64, 71]], [43, [58, 62, 65, 69]], [38, [57, 60, 65, 72]], [43, [59, 62, 65, 69]], [36, [55, 59, 64, 71]], [45, [55, 61, 64, 70]]], PEN = [69, 72, 74, 76, 79, 81, 84];
   const lp = N('BiquadFilter', { type: 'lowpass', frequency: 1900 }), dl = N('Delay', { delayTime: s16 * 3 }), fb = N('Gain', { gain: 0.36 }), dg = N('Gain', { gain: 0.3 }); lp.connect(synG); lp.connect(dl); dl.connect(fb).connect(dl); dl.connect(dg).connect(synG);
   const note = (t, f, len, g, type, dst, det = 0) => { const o = N('Oscillator', { type, frequency: f, detune: det }), a = N('Gain'); a.gain.setValueAtTime(0.0001, t); a.gain.linearRampToValueAtTime(g, t + 0.012); a.gain.setTargetAtTime(g * 0.55, t + 0.05, 0.12); a.gain.setTargetAtTime(0.0001, t + len, 0.07); o.connect(a).connect(dst); o.start(t); o.stop(t + len + 0.5); };
@@ -116,4 +116,4 @@ function music() {
   }, 60);
 }
 
-export const _dbg = { S, LP, get mus() { return { menu: TK.menu?.g.gain.value, my: ['my_menu', 'my_race'].map((k) => TK[k] && [+TK[k].g.gain.value.toFixed(2), TK[k].el.currentTime, TK[k].el.paused, TK[k].el.playbackRate, +TK[k].wet.gain.value.toFixed(2)]), race: TK.race && [TK.race.g.gain.value, TK.race.el.currentTime, TK.race.el.paused], syn: synG?.gain.value, ctx: ctx?.state }; } };
+export const _dbg = { S, LP, get mus() { return { menu: TK.menu?.g.gain.value, my: ['my_menu', 'my_race'].map((k) => TK[k] && [+TK[k].g.gain.value.toFixed(2), TK[k].el.currentTime, TK[k].el.paused, TK[k].el.playbackRate, +TK[k].wet.gain.value.toFixed(2)]), race: TK.race && [TK.race.el.duration, TK.race.g.gain.value, TK.race.el.currentTime, TK.race.el.paused], syn: synG?.gain.value, ctx: ctx?.state }; } };
