@@ -131,6 +131,7 @@ function tune(raw) {
   if (fx && (h <= 1200 || bench.bad)) { t.fx = true; gfx.low = true; post.setQuality('low'); } else if (h > 760) { gfx.k *= Math.max(0.8, 740 / h); resize(); } else return; bench.trial = t; bench.t = -0.8;
 }
 function lobbyWorld() { swap(() => { const r = net.room; if (!r) return; const nt = r.set.track !== trackId; loadWorld(r.set); if (nt || racers.length !== 1) showroom(); }); }
+let lastGo = 0;
 function onNet(m) {
   if (m.t === 'try') return ui.toast(`Connecting… attempt ${m.n}`, 20000);
   if (m.t === 'err') { ui.toast(m.m); if (!net.room) return; net.leave(); return toMenu(); }
@@ -139,7 +140,7 @@ function onNet(m) {
   if (m.t === 'lost') { ui.toast('The host closed the room or the connection was lost', 5000); if (!solo || state !== 'race') toMenu(); return; }
   if (m.t === 'room') { solo = false; whoCame(m); if (state === 'race') { for (const p of m.players) { const r = racers.find((x) => x.key === p.id + ':0'); if (r && !r.me) { if (p.res) r.fin = p.res; if (p.away !== !!r.away) { r.away = p.away; ui.toast(p.away ? `${p.name} lost connection, waiting` : `${p.name} is back`, 3000); } } } if (shown) results(); } else if (state === 'menu') { const k = m.code + JSON.stringify(m.set); if (k !== wk) { wk = k; lobbyWorld(); } lobby(); } return; }
   if (m.t === 'go') {
-    if (!net.room) return; /* старт общий для всех, даже если ещё открыты итоги прошлой гонки */ const pl = net.room.players, l = m.order.map((id) => pl.find((p) => p.id === id)).filter(Boolean).map((p) => (p.id === net.id ? { key: p.id + ':0', me: true, name: p.name, cfg } : { key: p.id + ':0', remote: true, name: p.name, cfg: p.cfg })), host = net.room.host;
+    if (!net.room || m.at === lastGo) return; lastGo = m.at; /* старт общий для всех, даже если ещё открыты итоги прошлой гонки */ const pl = net.room.players, l = m.order.map((id) => pl.find((p) => p.id === id)).filter(Boolean).map((p) => (p.id === net.id ? { key: p.id + ':0', me: true, name: p.name, cfg } : { key: p.id + ':0', remote: true, name: p.name, cfg: p.cfg })), host = net.room.host;
     for (let i = 0; l.length < 4 && i < m.set.bots; i++) l.push(host === net.id ? { key: `${host}:${i + 1}`, isBot: i + 1, name: BOTN[i], cfg: { ...botCfg(i), type: CARS[i % CARS.length].id } } : { key: `${host}:${i + 1}`, remote: true, isBotR: true, name: BOTN[i], cfg: { ...DEFAULT_CFG, type: CARS[i % CARS.length].id, paint: PAINTS[(i * 5 + 3) % PAINTS.length].id } });
     solo = false; begin(m.set, l, m.at - net.off); return;
   }
@@ -160,7 +161,7 @@ function results() {
 }
 function backToRoom() { if (!net.room) return toMenu(); swap(() => { state = 'menu'; clearRacers(); loadWorld(net.room.set); showroom(); lobby(); }); }
 const canRoad = () => state === 'race' && raceT > 0 && !finished && !paused && !(me.car.tumble && me.car.tumble < 0.6);
-function pause() { if (state !== 'race' || shown) return; paused = !paused; if (!paused) return ui.close(); ui.pause(solo, { ...ui.volActs, gfx: setGfx, names: () => setNames(), resume: () => { paused = false; ui.close(); }, road: () => { paused = false; ui.close(); if (canRoad()) me.car.respawn(); }, again: startSolo, exit: () => { paused = false; ui.close(); if (finished) return; if (solo) toMenu(); else { finish(me, true); } } }); }
+function pause() { if (state !== 'race' || shown) return; paused = !paused; for (const k of 'lrbhv') touch[k] = 0; if (!paused) return ui.close(); ui.pause(solo, { ...ui.volActs, gfx: setGfx, names: () => setNames(), resume: () => { paused = false; ui.close(); }, road: () => { paused = false; ui.close(); if (canRoad()) me.car.respawn(); }, again: startSolo, exit: () => { paused = false; ui.close(); if (finished) return; if (solo) toMenu(); else { finish(me, true); } } }); }
 
 // --- ввод
 const K = {}, G = { steer: 0, thr: 0, brk: 0, hb: false, rev: false }; let padPrev = 0;
@@ -267,8 +268,10 @@ function tags(dt) {
 // --- кадр
 let last0 = 0;
 const st = { speed: 0, steer: 0, wheelSpin: 0, slip: 0, brake: false, roll: 0, pitch: 0, night: 0 }, up = new THREE.Vector3(), hudO = { list: [] }; let last = performance.now(), fps = 60;
+// браузер перестал присылать кадры видимой вкладке — толкаем игру сами, чтобы гонка не застыла
+let raf = 0, beat = 0; setInterval(() => { if (!document.hidden && beat && performance.now() - beat > 1200) frame(performance.now()); }, 300);
 function frame(now) {
-  requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now; let dt = Math.min(raw, 0.05); if (!world || !me) return; const live = state === 'race' && !(paused && solo); if (musState !== (state === 'race')) { musState = state === 'race'; menuMusic(!musState); }
+  cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); beat = performance.now(); const raw = (now - last) / 1000; last = now; let dt = Math.min(raw, 0.05); if (!world || !me) return; const live = state === 'race' && !(paused && solo); if (musState !== (state === 'race')) { musState = state === 'race'; menuMusic(!musState); }
   input();
   if (state === 'race') {
     if (solo) goAt += (paused ? raw : Math.max(0, raw - 0.1)) * 1000; raceT = (now - goAt) / 1000; const n = Math.ceil(-raceT);
@@ -305,6 +308,6 @@ function frame(now) {
   // если медленно — снижаем чёткость, а не плавность
   if (raw < 0.2) fps += (1 / Math.max(raw, 0.001) - fps) * 0.03; if (now > 5000) tune(raw);
 }
-window.__g = { ui, audio: audioDbg, orb, get me() { return me; }, get track() { return track; }, get racers() { return racers; }, get fps() { return fps; }, get raceT() { return raceT; }, renderer, net, get gfx() { return { ...gfx, quality, fx: !post?.low, bad: bench.bad, f: bench.f, info: gfxInfo() }; }, get pr() { return pr; }, get finished() { return finished; }, K, useItem, get mus() { return audioDbg.mus; }, get items() { return items; }, auto() { me.bot = new Bot(1, 0, 1); }, get world() { return world; } };
+window.__g = { ui, get state() { return state; }, audio: audioDbg, orb, get me() { return me; }, get track() { return track; }, get racers() { return racers; }, get fps() { return fps; }, get raceT() { return raceT; }, renderer, net, get gfx() { return { ...gfx, quality, fx: !post?.low, bad: bench.bad, f: bench.f, info: gfxInfo() }; }, get pr() { return pr; }, get finished() { return finished; }, K, useItem, get mus() { return audioDbg.mus; }, get items() { return items; }, auto() { me.bot = new Bot(1, 0, 1); }, get world() { return world; } };
 ui.names = names; ui.gmode = gfx.mode; loadWorld(set); showroom(); menuMain(); requestAnimationFrame(frame); document.fonts?.load('20px Dela');
-if (Q.get('room')) { codeIn = Q.get('room').toUpperCase(); history.replaceState(null, '', location.pathname); joinRoom(codeIn); } else if (Q.has('go')) startSolo();
+if (Q.get('room')) { codeIn = Q.get('room').toUpperCase(); history.replaceState(null, '', location.pathname); joinRoom(codeIn); } else if (sessionStorage.tougeRoom) { codeIn = sessionStorage.tougeRoom; net.stay(''); joinRoom(codeIn); } else if (Q.has('go')) startSolo();

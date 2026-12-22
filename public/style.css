@@ -86,3 +86,5 @@ details{margin:18px 5px 0;font-size:18px}summary{cursor:pointer;color:var(--sun)
 @media(orientation:portrait){.touch #guide b{top:36%}}
 .pl li{flex-wrap:wrap;row-gap:0}.pl small{flex-basis:100%;display:flex;justify-content:space-between;gap:12px;padding-left:20px;font-size:15px;opacity:.95}.pl small em{font-style:normal;color:var(--sun)}.pl small em.ok{color:#8df08a}.late{font-size:16px;padding:2px 0 6px;color:var(--sun)}
 @media(orientation:portrait){.touch #speedo{top:264px}}
+/* меню паузы и итогов: кнопки езды под ним не мешают */
+.touch:has(#menu.over .res) :is(#touch,#speedo,#map,#hint){display:none!important}
