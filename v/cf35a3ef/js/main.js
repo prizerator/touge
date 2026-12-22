@@ -71,7 +71,7 @@ const setActs = (done) => ({ track: (v) => done({ track: v }), time: (v) => done
 function applySet(ch) { Object.assign(set, ch); save(); swap(() => { const nt = set.track !== trackId; loadWorld(set); if (nt) showroom(); }); }
 let codeIn = '';
 function menuMain() {
-  ui.main({ name: prof.name, set }, { ...ui.volActs, name: (v) => { v = v.trim(); if (v) { prof.name = v; save(); } }, code: (v) => { codeIn = v; }, solo: startSolo, host: () => joinRoom(''), join: () => (codeIn.trim().length === 6 ? joinRoom(codeIn.trim().toUpperCase()) : ui.toast('Type the 6 letter code')), garage: () => garage(menuMain), ...setActs((c) => { applySet(c); menuMain(); }) });
+  ui.main({ name: prof.name, set, code: codeIn }, { ...ui.volActs, name: (v) => { v = v.trim(); if (v) { prof.name = v; save(); } }, code: (v) => { codeIn = v; }, solo: startSolo, host: () => joinRoom(''), join: () => (codeIn.trim().length === 6 ? joinRoom(codeIn.trim().toUpperCase()) : ui.toast('Type the 6 letter code')), garage: () => garage(menuMain), ...setActs((c) => { applySet(c); menuMain(); }) });
 }
 const LIM = [{ id: 'stock', name: 'Factory', hint: 'every car has its own' }, { id: 'street', name: 'Street', hint: 'steady pops' }, { id: 'antilag', name: 'Anti-lag', hint: 'random loud bangs' }, { id: 'crackle', name: 'Crackle', hint: 'soft, lazy pops' }, { id: 'rally', name: 'Rally', hint: 'slow, huge hops' }, { id: 'rotary', name: 'Rotary', hint: 'sharp uneven brap' }, { id: 'v8', name: 'Big V8', hint: 'deep and heavy' }];
 const SETUP = [
@@ -95,7 +95,7 @@ addEventListener('wheel', (e) => { if (state === 'garage' && !e.target.closest('
 // --- сеть
 async function joinRoom(code) {
   wk = ''; ui.toast(code ? 'Connecting…' : 'Opening a room…', 15000);
-  try { await net.open(code, { name: prof.name, cfg, set }); ui.toast('', 1); } catch (e) { ui.toast(/not found|host/.test(e.message) ? e.message : 'Cannot reach the network', 3500); }
+  try { await net.open(code, { name: prof.name, cfg, set }); ui.toast('', 1); } catch (e) { ui.toast({ room: 'Room not found. Ask the host for a new link and keep the game tab open there', route: 'Room found, but your networks block a direct link. Try phone internet or another Wi-Fi, no VPN' }[e.why] || 'Cannot reach the connection server. Check the internet or turn VPN off', 14000); if (state === 'menu') menuMain(); }
 }
 const copyLink = () => { const u = net.link(); (navigator.clipboard?.writeText(u) || Promise.reject()).then(() => ui.toast('Invite link copied'), () => ui.toast(u, 9000)); };
 let nameT = 0, seen = null, wk = '';
@@ -113,6 +113,7 @@ function lobby() {
 }
 function lobbyWorld() { swap(() => { const r = net.room; if (!r) return; const nt = r.set.track !== trackId; loadWorld(r.set); if (nt || racers.length !== 1) showroom(); }); }
 function onNet(m) {
+  if (m.t === 'try') return ui.toast(`Connecting… attempt ${m.n}`, 20000);
   if (m.t === 'err') return ui.toast(m.m);
   if (m.t === 'lost') { ui.toast('The host closed the room or the connection was lost', 5000); if (!solo || state !== 'race') toMenu(); return; }
   if (m.t === 'room') { solo = false; whoCame(m); if (state === 'race') { for (const p of m.players) { const r = racers.find((x) => x.key === p.id + ':0'); if (r && p.res && !r.me) r.fin = p.res; } if (shown) results(); } else if (state === 'menu') { const k = m.code + JSON.stringify(m.set); if (k !== wk) { wk = k; lobbyWorld(); } lobby(); } return; }

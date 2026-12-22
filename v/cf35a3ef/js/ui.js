@@ -87,7 +87,7 @@ export const ui = {
   main(st, a) {
     this.scr(`<div class="bigk">峠</div><div class="left"><h1>TOUGE</h1><p class="sub"><em>峠</em>Midnight drift club</p>
       ${this.item('solo', 'Drive', '走る', 'hot')}${this.item('garage', 'Garage', '車庫', '', '', '6 cars, paint, body kits, neon, tuning')}${this.item('host', 'Play with friends', '集う', '', '', 'Open a room, up to 4 racers')}
-      <div class="join"><input data-i="code" maxlength="6" placeholder="CODE" spellcheck="false" aria-label="Room code"><button data-a="join">Join</button></div>
+      <div class="join"><input data-i="code" maxlength="6" value="${esc(st.code || '')}" placeholder="CODE" spellcheck="false" aria-label="Room code"><button data-a="join">Join</button></div>
       <label class="name">Racer name<input data-i="name" maxlength="14" value="${esc(st.name)}" spellcheck="false"></label></div><div class="right card">${this.picks(st.set)}<details><summary>Sound</summary>${this.vols()}</details></div>`, 'main', a);
   },
   vols() { return `<div class="vols"><label>Music<input type="range" min="0" max="1" step=".05" value="${vol.music}" data-i="vm"></label><label>Sound<input type="range" min="0" max="1" step=".05" value="${vol.sfx}" data-i="vs"></label></div>
