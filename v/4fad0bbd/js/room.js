@@ -3,6 +3,7 @@ export const MAX = 4, CODE = 6;
 export const newCode = () => Array.from(crypto.getRandomValues(new Uint32Array(CODE)), (v) => 'ABCDEFGHKMNPRSTUVWXYZ'[v % 21]).join('');
 export const str = (s, n) => String(s ?? '').replace(/[<>&"]/g, '').slice(0, n);
 const TR = ['sakura', 'momiji', 'yuki'], TM = ['day', 'sunset', 'night', 'dawn'], WE = ['clear', 'rain', 'fog', 'snow', 'storm'];
+export const WHERE = ['', 'room', 'garage', 'race', 'results'];
 const pick = (v, a) => (a.includes(v) ? v : a[0]);
 export const cleanSet = (s = {}) => ({ track: pick(s.track, TR), time: pick(s.time, TM), weather: pick(s.weather, WE), bots: Math.max(0, Math.min(3, s.bots | 0)) });
 export const cleanCfg = (c) => { const o = {}; if (c && typeof c === 'object') for (const k of Object.keys(c).slice(0, 24)) { const v = c[k]; if (typeof v === 'number' || typeof v === 'boolean') o[str(k, 12)] = v; else if (typeof v === 'string') o[str(k, 12)] = str(v, 24); } return o; };
@@ -11,29 +12,36 @@ export function makeHub(only = '') {
   const rooms = new Map(); let nid = 1;
   const send = (c, m) => c.out(JSON.stringify(m), m.t);
   const cast = (room, m, not) => { const s = JSON.stringify(m); for (const c of room.cs) if (c !== not) c.out(s, m.t); };
-  const info = (room) => ({ t: 'room', code: room.code, host: room.host, set: room.set, phase: room.phase, players: room.cs.map((c) => ({ id: c.id, name: c.name, cfg: c.cfg, res: c.res })) });
-  function endCheck(room) { if (room.phase === 'race' && room.cs.length && room.cs.every((c) => c.res || !c.racing)) { room.phase = 'lobby'; clearTimeout(room.timer); room.timer = null; cast(room, { t: 'end' }); cast(room, info(room)); } }
+  const info = (room) => ({ t: 'room', code: room.code, host: room.host, set: room.set, phase: room.phase, players: room.cs.map((c) => ({ id: c.id, name: c.name, cfg: c.cfg, res: c.res, away: !!c.away, where: c.where || '' })) });
+  function endCheck(room) {
+    if (room.phase === 'race' && room.cs.some((c) => c.away && c.racing && !c.res) && room.cs.every((c) => c.res || !c.racing || c.away)) { room.slow ||= setTimeout(() => { room.slow = null; if (room.phase !== 'race') return; for (const c of room.cs) if (c.away && c.racing && !c.res) c.res = { time: 0, score: 0, falls: 0, best: 0, dnf: true }; endCheck(room); }, 10000); return; }
+    if (room.phase === 'race' && room.cs.length && room.cs.every((c) => c.res || !c.racing)) { room.phase = 'lobby'; clearTimeout(room.timer); room.timer = null; cast(room, { t: 'end' }); cast(room, info(room)); } }
   function leave(c) {
     const room = c.room; if (!room) return; c.room = null; room.cs = room.cs.filter((x) => x !== c);
-    if (!room.cs.length) { clearTimeout(room.timer); rooms.delete(room.code); return; }
+    clearTimeout(c.at); if (!room.cs.length) { clearTimeout(room.timer); rooms.delete(room.code); return; }
     if (room.host === c.id) room.host = room.cs[0].id; cast(room, { t: 'left', id: c.id }); cast(room, info(room)); endCheck(room);
   }
+  // короткий обрыв: место в комнате и в гонке держим 45 секунд, вернуться можно по секретному ключу
+  function away(c) { if (!only || !c.key || !c.room || c.id === c.room.host) return leave(c); c.away = true; clearTimeout(c.at); c.at = setTimeout(() => leave(c), 45000); cast(c.room, info(c.room), c); endCheck(c.room); }
   return { connect(out) {
-    const c = { out, id: nid++, name: 'Racer', cfg: {}, room: null, res: null, racing: false }; send(c, { t: 'hi', id: c.id });
-    return { id: c.id, close: () => leave(c), recv(raw) {
+    let c = { out, id: nid++, name: 'Racer', cfg: {}, room: null, res: null, racing: false }; send(c, { t: 'hi', id: c.id });
+    const link = c.link = {}; return { id: c.id, close: () => { if (c.link === link) away(c); }, recv(raw) {
       if (typeof raw !== 'string' || raw.length > 8192) return; let m; try { m = JSON.parse(raw); } catch { return; } if (!m || typeof m !== 'object') return;
-      const room = c.room;
+      if (c.link !== link) return; const room = c.room;
       switch (m.t) {
         case 'ping': send(c, { t: 'pong', a: m.a, now: Date.now() }); break;
         case 'join': {
-          leave(c); c.name = str(m.name, 14) || 'Racer'; c.cfg = cleanCfg(m.cfg); c.res = null; c.racing = false;
+          const old = m.key && only && rooms.get(only)?.cs.find((x) => x.key && x.key === str(m.key, 40) && x !== c && x.id !== rooms.get(only).host);
+          if (old) { clearTimeout(old.at); old.away = false; old.out = c.out; old.link = link; c = old; if (!m.re && c.racing && !c.res) c.res = { time: 0, score: 0, falls: 0, best: 0, dnf: true }; send(c, { t: 'hi', id: c.id }); cast(c.room, info(c.room)); if (m.re && c.room.phase === 'race' && c.racing && !c.res) send(c, c.room.go); endCheck(c.room); return; }
+          leave(c); c.key = str(m.key, 40); c.name = str(m.name, 14) || 'Racer'; c.cfg = cleanCfg(m.cfg); c.res = null; c.racing = false;
           let r; if (m.code) { r = rooms.get(str(m.code, CODE).toUpperCase()); if (!r) return send(c, { t: 'err', m: 'Room not found' }); if (r.cs.length >= MAX) return send(c, { t: 'err', m: 'Room is full (4 racers)' }); }
           else if (only && (rooms.size || c.id !== 1)) return send(c, { t: 'err', m: 'Room not found' }); else { let k = only || newCode(); while (rooms.has(k)) k = newCode(); r = { code: k, cs: [], host: c.id, set: cleanSet(m.set), phase: 'lobby' }; rooms.set(r.code, r); }
           r.cs.push(c); c.room = r; cast(r, info(r)); break; }
+        case 'where': { const w = pick(m.w, WHERE); if (w !== c.where) { c.where = w; if (room) cast(room, info(room)); } break; }
         case 'leave': leave(c); break;
         case 'me': c.name = str(m.name, 14) || c.name; c.cfg = cleanCfg(m.cfg); if (room) cast(room, info(room)); break;
         case 'set': if (room && room.host === c.id && room.phase === 'lobby') { room.set = cleanSet(m.set); cast(room, info(room)); } break;
-        case 'start': if (room && room.host === c.id && room.phase === 'lobby') { room.phase = 'race'; for (const x of room.cs) { x.res = null; x.racing = true; } cast(room, info(room)); cast(room, { t: 'go', at: Date.now() + 6500, set: room.set, order: room.cs.map((x) => x.id) }); } break;
+        case 'start': if (room && room.host === c.id && room.phase === 'lobby') { room.phase = 'race'; for (const x of room.cs) { x.res = null; x.racing = true; } cast(room, info(room)); cast(room, room.go = { t: 'go', at: Date.now() + 6500, set: room.set, order: room.cs.map((x) => x.id) }); } break;
         case 's': if (room && Array.isArray(m.d) && m.d.length <= 24 && m.d.every(Number.isFinite)) cast(room, { t: 's', id: c.id, d: m.d }, c); break;
         case 'ev': if (room) cast(room, { t: 'ev', id: c.id, k: str(m.k, 8), a: +m.a || 0, b: +m.b || 0, c: +m.c || 0 }, c); break;
         case 'fin': if (room && room.phase === 'race' && !c.res) { c.res = { time: +m.time || 0, score: +m.score || 0, clean: Math.max(0, Math.min(800, +m.clean || 0)), falls: m.falls | 0, best: +m.best || 0, dnf: !!m.dnf }; cast(room, info(room)); endCheck(room);

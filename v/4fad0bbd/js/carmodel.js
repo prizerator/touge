@@ -115,15 +115,15 @@ export function createCar(cfg, opt = {}) {
     const dl = clamp((l - .6) / .32, 0, 1), dr = clamp((rt - .6) / .32, 0, 1); setPart(DL, 0, -dl * (.2 + sh2 * .05 * sp), 0, 0, 0, 0); setPart(DR, 0, dr * (.2 + sh2 * .05 * sp), 0, 0, 0, 0);
     setPart(TRUNK, tr ? -(.04 + tr * .22 + sh2 * .02 * sp) : 0, 0, 0, 0, 0, 0); setPart(WING, 0, 0, kr * .1 + (kr ? sh * .015 : 0), 0, 0, 0); setPart(MUF, kr * .14 + (kr ? sh2 * .02 : 0), kr * .1, 0, 0, 0, 0);
     setPart(KL, 0, -steer, 0, 0, 0, 0); setPart(KR, 0, -steer, 0, 0, 0, 0); U.uPart.value[POP].makeTranslation(0, (pop - 1) * B.popY, 0);
-    const drop = c.kit === 'stock' ? -.005 : -.03; chassis.position.set(Math.sin(roll) * -.15, drop + rise, 0); chassis.rotation.set(pitch, 0, roll);
+    const drop = c.kit === 'stock' ? -.005 : -.03; chassis.position.set(Math.sin(roll) * -.15, drop + rise - .07 * squash, 0); chassis.rotation.set(pitch, 0, roll);
     for (let i = 0; i < 4; i++) { if (wgone[i]) { m1.makeScale(0, 0, 0); wheels.setMatrixAt(i, m1); continue; }
       const front = i < 2, right = i & 1, sd = right ? 1 : -1, bend = (front ? f : r) * .35 + (right ? rt : l) * .5 + wreck * .8, cam = (front ? .045 : .03) + (c.kit === 'stock' ? 0 : .02) + bend * .12;
       m1.makeRotationY((front ? -steer : 0) - sd * bend * .06 * (front ? 1 : 0)); m2.makeRotationZ(sd * cam); m1.multiply(m2); if (!right) { m3.makeRotationY(Math.PI); m1.multiply(m3); } m3.makeRotationX((front ? aF : aR) * (right ? -1 : 1)); m1.multiply(m3);
-      m1.setPosition(sd * (B.trackX - bend * .02), R + Math.sin(Math.abs(cam)) * .1 + lift[i], front ? S.zF : S.zR); wheels.setMatrixAt(i, m1); }
+      if (squash > .01) { m2.makeScale(1 + .12 * squash, 1 - .24 * squash, 1 + .06 * squash); m1.premultiply(m2); } m1.setPosition(sd * (B.trackX - bend * .02), (R + Math.sin(Math.abs(cam)) * .1) * (1 - .24 * squash) + lift[i], front ? S.zF : S.zR); wheels.setMatrixAt(i, m1); }
     wheels.instanceMatrix.needsUpdate = true;
   }
   // каждое колесо стоит на земле само; если земля выше, чем хватает хода подвески, приподнимается и кузов
-  const lift = new Float32Array(4); let rise = 0;
+  const lift = new Float32Array(4); let rise = 0, squash = 0;
   function plant() {
     let up = 0; v2.set(0, 1, 0).applyQuaternion(group.quaternion); const ok = groundAt && v2.y > .8, S = B.M.S;
     for (let i = 0; i < 4; i++) { let y = 0; if (ok) { v1.set((i & 1 ? 1 : -1) * B.trackX, 0, i < 2 ? S.zF : S.zR).applyQuaternion(group.quaternion).add(group.position); y = (num(groundAt(v1.x, v1.z)) - v1.y) / v2.y; y = y < -.3 ? -.05 : clamp(y, -.07, .6); } lift[i] = y; up = Math.max(up, y - .05); }
@@ -139,7 +139,7 @@ export function createCar(cfg, opt = {}) {
   }
   function update(dt, st) {
     dt = clamp(num(dt), 0, .1); time += dt; U.uTime.value = time % 100; st = st || DEFAULT_ST; const ks = 1 - Math.exp(-dt * 18), kr = 1 - Math.exp(-dt * 10);
-    speed = num(st.speed); steer += (clamp(num(st.steer), -.9, .9) - steer) * ks; roll += (num(st.roll) - roll) * kr; pitch += (num(st.pitch) - pitch) * kr; night = clamp(num(st.night), 0, 1);
+    squash += ((st.flat > 0 ? 1 : 0) - squash) * (1 - Math.exp(-dt * 12)); speed = num(st.speed); steer += (clamp(num(st.steer), -.9, .9) - steer) * ks; roll += (num(st.roll) - roll) * kr; pitch += (num(st.pitch) - pitch) * kr; night = clamp(num(st.night), 0, 1);
     if (Number.isFinite(st.vx) && Number.isFinite(st.vz)) vel.set(st.vx, num(st.vy), st.vz); else local(0, 0, -speed, vel);
     const w0 = wreck; wreck = clamp(num(st.wreck), 0, 1); if (live && wreck > w0 + .04 && group.parent) for (let i = 0; i < 2; i++) scrap(i ? 'l' : 'rt');
     const wk = wreck > 0 ? .3 + .7 * wreck : 0, ke = live ? 1 - Math.exp(-dt * 14) : 1; eff.f += (Math.max(dmg.f, wk) - eff.f) * ke; eff.r += (Math.max(dmg.r, wk * .92) - eff.r) * ke; eff.l += (Math.max(dmg.l, wk * .85) - eff.l) * ke; eff.rt += (Math.max(dmg.rt, wk * .9) - eff.rt) * ke;
