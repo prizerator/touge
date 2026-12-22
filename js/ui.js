@@ -33,6 +33,7 @@ function drawSplat(c) {
   for (let i = 0; i < 4; i++) { const [x, y, r] = pts[i], X = x + (R() - 0.5) * r, Y = y + (R() - 0.5) * r, q = 34 * k; g.fillStyle = '#fff'; g.strokeStyle = '#c98a4a'; g.lineWidth = 3 * k; g.beginPath(); for (let a = 0; a <= 24; a++) { const z = q * (a % 2 ? 0.9 : 1.05); g.lineTo(X + Math.cos(a / 24 * 6.283) * z, Y + Math.sin(a / 24 * 6.283) * z); } g.fill(); g.stroke(); g.strokeStyle = '#ff6f9c'; g.lineWidth = 6 * k; g.beginPath(); for (let a = 0; a < 26; a++) g.lineTo(X + Math.cos(a * 0.45) * a * 0.85 * k, Y + Math.sin(a * 0.45) * a * 0.85 * k); g.stroke(); }
 }
 const txt = (e, s) => { if (e._t !== s) { e._t = s; e.textContent = s; } };
+const wheel = {};
 export const ui = {
   hud(on) { hud.hidden = !on; }, hint(html) { if (E.hint._t === html) return; E.hint._t = html; E.hint.classList.toggle('on', !!html); if (html) E.hint.innerHTML = html; },
   // смена сцены: старый кадр срезается наискось, без темноты
@@ -75,7 +76,10 @@ export const ui = {
   },
   picks(set, dis) {
     // одна строка: стрелки листают значения
-    const seg = (k, t, ids, name) => { const i = Math.max(0, ids.indexOf(set[k])), b = (d, s, l) => `<button data-a="${k}" data-v="${ids[(i + d + ids.length) % ids.length]}" ${dis ? 'disabled' : ''} aria-label="${l} ${t}">${s}</button>`; return `<div class="stp"><span>${t}</span>${b(-1, '‹', 'Previous')}<b>${name(ids[i])}</b>${b(1, '›', 'Next')}</div>`; };
+    const seg = (k, t, ids, name) => { // барабан: выбранное в центре, соседи по бокам темнее и дальше
+      const n = ids.length, i = Math.max(0, ids.indexOf(set[k])), at = (d) => ids[(i + d + n) % n], was = wheel[k], turn = was === undefined || was === ids[i] ? '' : was === at(-1) ? 'fwd' : 'back'; wheel[k] = ids[i];
+      const b = (d, c, s, l) => `<button class="${c}" data-a="${k}" data-v="${at(d)}" ${dis ? 'disabled' : ''} ${l ? `aria-label="${l} ${t}"` : 'tabindex="-1" aria-hidden="true"'}>${s}</button>`;
+      return `<div class="stp"><span>${t}</span>${b(-1, 'ar', '‹', 'Previous')}<div class="whl ${turn}">${b(-1, 'sd l', name(at(-1)))}<b>${name(ids[i])}</b>${b(1, 'sd r', name(at(1)))}</div>${b(1, 'ar', '›', 'Next')}</div>`; };
     return `<h3>Choose a road</h3><div class="tracks">${Object.entries(TRACKS).map(([id, t]) => `<button data-a="track" data-v="${id}" ${dis ? 'disabled' : ''} class="trk ${id} ${set.track === id ? 'sel' : ''}"><em>${JP[id]}</em><b>${t.name}</b></button>`).join('')}</div><div class="stps">${seg('time', 'Time', Object.keys(TIMES), (v) => TIMES[v][0])}${seg('weather', 'Weather', Object.keys(WEATHER), (v) => WEATHER[v][0])}${seg('bots', 'Rivals', [0, 1, 2, 3], (v) => v || 'None')}</div>`;
   },
   item: (a, en, jp, cls = '', x = '', sub = '') => `<button class="it ${cls}" data-a="${a}" ${x}><b>${en}</b><em>${jp}</em>${sub ? `<small>${sub}</small>` : ''}</button>`,
