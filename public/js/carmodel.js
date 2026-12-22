@@ -19,9 +19,9 @@ const DEFAULT_ST = { speed: 0 };
 export function createCar(cfg, opt = {}) {
   const groundAt = typeof opt.groundAt === 'function' ? opt.groundAt : null;
   const group = new THREE.Group(), chassis = new THREE.Group(); group.add(chassis);
-  const U = { uPart: { value: ident() }, uDmg: { value: new THREE.Vector4(0, 0, 0, 0) }, uWreck: { value: 0 }, uTube: { value: 0 }, uDim: { value: new THREE.Vector3(1, 2, 1.3) }, uLamp: { value: new Float32Array(8) }, uBroke: { value: new Float32Array(8) }, uNight: { value: 0 }, uNeon: { value: new THREE.Color(0) },
+  const U = { uPart: { value: ident() }, uDmg: { value: new THREE.Vector4(0, 0, 0, 0) }, uWreck: { value: 0 }, uBias: { value: new THREE.Vector2() }, uTube: { value: 0 }, uDim: { value: new THREE.Vector3(1, 2, 1.3) }, uLamp: { value: new Float32Array(8) }, uBroke: { value: new Float32Array(8) }, uNight: { value: 0 }, uNeon: { value: new THREE.Color(0) },
     uHead: { value: new THREE.Color(1, 1, 1) }, uFlame: { value: 0 }, uFlameC: { value: new THREE.Color(1, .4, .1) }, uTime: { value: 0 }, uBox: { value: new THREE.Vector2(.9, 2.2) }, uFade: { value: 1 }, uWh: { value: new THREE.Vector3(.7, -1.3, 1.2) } };
-  const Ud = { ...U, uPart: { value: ident() }, uDmg: { value: new THREE.Vector4(0, 0, 0, 0) }, uWreck: { value: 0 }, uNeon: { value: new THREE.Color(0) }, uTube: { value: 0 } };
+  const Ud = { ...U, uBias: { value: new THREE.Vector2() }, uPart: { value: ident() }, uDmg: { value: new THREE.Vector4(0, 0, 0, 0) }, uWreck: { value: 0 }, uNeon: { value: new THREE.Color(0) }, uTube: { value: 0 } };
   const canvas = document.createElement('canvas'); canvas.width = canvas.height = opt.texSize || 1024;
   const tex = new THREE.CanvasTexture(canvas); tex.flipY = false; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
   const mats = { body: bodyMat(U, tex), line: lineMat(U), depth: depthMat(U), glass: glassMat(U), wheel: bodyMat(U, null, false), wline: lineMat(U, false), cone: coneMat(U), glow: glowMat(U), neon: neonMat(U), blob: blobMat(U), flame: flameMat(U), dbody: bodyMat(Ud, tex), dline: lineMat(Ud), ddepth: depthMat(Ud) };
@@ -35,7 +35,7 @@ export function createCar(cfg, opt = {}) {
   const [wheels, wline] = mkw(), [dwheels, dwline] = mkw(); group.add(wheels, wline); for (let i = 0; i < 4; i++) { m1.makeScale(0, 0, 0); dwheels.setMatrixAt(i, m1); }
 
   let c = null, B = null, time = 0, pop = 0, aF = 0, aR = 0, steer = 0, roll = 0, pitch = 0, night = 0, speed = 0, brakeK = 0, wreck = 0, fl = 0, demo = 0, gap = 0, scrapGeo = null, dirtyGround = true, live = false;
-  const dmg = { f: 0, r: 0, l: 0, rt: 0 }, eff = { f: 0, r: 0, l: 0, rt: 0 }, gone = new Uint8Array(NP), wgone = new Uint8Array(4), vel = new THREE.Vector3(), lastP = new THREE.Vector3(1e9, 0, 0), lastQ = new THREE.Quaternion(), neonBase = new THREE.Color(0);
+  const dmg = { f: 0, r: 0, l: 0, rt: 0 }, eff = { f: 0, r: 0, l: 0, rt: 0 }, bias = U.uBias.value, gone = new Uint8Array(NP), wgone = new Uint8Array(4), vel = new THREE.Vector3(), lastP = new THREE.Vector3(1e9, 0, 0), lastQ = new THREE.Quaternion(), neonBase = new THREE.Color(0);
   const debris = new Debris(groundAt), pivots = Array.from({ length: NP }, () => new THREE.Vector3()), partCache = new Map();
 
   function setConfig(cfgIn) {
@@ -59,13 +59,14 @@ export function createCar(cfg, opt = {}) {
   function glowColor() { const n = U.uNeon.value; if (!neon.visible) { n.setRGB(0, 0, 0); return; } if (c.neonfx === 'rainbow') n.setHSL((time * .16) % 1, 1, .52); else { n.copy(neonBase); if (c.neonfx === 'pulse') n.multiplyScalar(.28 + .72 * (.5 + .5 * Math.sin(time * 3.6)) ** 1.6); } }
 
   function setDamage(d) {
+    bias.set(clamp(num(d && d.fs), -1, 1), clamp(num(d && d.rs), -1, 1)); // какой угол побит: левый -1, правый 1
     let jump = 0, side = ''; for (const k in dmg) { const v = clamp(num(d && d[k]), 0, 1), dv = v - dmg[k]; if (Math.abs(dv) > .008 || (dv !== 0 && (v === 0 || v === 1))) { if (dv > jump) { jump = dv; side = k; } dmg[k] = v; } }
     if (live && jump > .07 && group.parent) for (let i = 0; i < (jump > .2 ? 2 : 1); i++) scrap(side);
   }
   const lost = (dv, lim, wl, was) => dv > lim - (was ? .1 : 0) || wreck > wl - (was ? .04 : 0);
   function drops(dt) { // по одной детали за раз
     gap -= dt; const { f, r, l, rt } = eff, b = U.uBroke.value;
-    b[2] = f > .5 || rt > .85 ? 1 : 0; b[1] = f > .7 || l > .85 ? 1 : 0; b[3] = b[5] = r > .5 || l > .95 ? 1 : 0; b[4] = b[6] = r > .7 || rt > .95 ? 1 : 0;
+    const q = (v, s, lim) => v * (1 + .8 * s) > lim; b[2] = q(f, bias.x, .5) || rt > .85 ? 1 : 0; b[1] = q(f, -bias.x, .54) || l > .85 ? 1 : 0; b[3] = b[5] = q(r, -bias.y, .5) || l > .95 ? 1 : 0; b[4] = b[6] = q(r, bias.y, .54) || rt > .95 ? 1 : 0;
     for (const d of DROP) { const p = d[0], on = lost(dmg[d[1]], d[2], d[3], gone[p]); if (!on) gone[p] = 0; else if (!gone[p] && (gap <= 0 || !live)) { gone[p] = 1; if (live) { launch(p, d[1]); gap = .13; } } }
     for (const d of WDROP) { const i = d[0], on = lost(0, 9, d[1], wgone[i]); if (!on) wgone[i] = 0; else if (!wgone[i] && (gap <= 0 || !live)) { wgone[i] = 1; if (live) { launchWheel(i); gap = .16; } } }
   }
@@ -82,7 +83,7 @@ export function createCar(cfg, opt = {}) {
   const outDir = (side, part) => local(side === 'l' ? -2.4 : side === 'rt' ? 2.4 : rnd(1.4), part === HOOD || part === TRUNK ? 4.6 : 2.4, side === 'f' ? (part === HOOD ? 2.4 : -1.6) : side === 'r' ? 2.4 : rnd(1), new THREE.Vector3());
   function launch(part, side) {
     const parent = group.parent, G = partGeo(part); if (!parent || !G) return;
-    Ud.uDmg.value.copy(U.uDmg.value); Ud.uWreck.value = U.uWreck.value;
+    Ud.uDmg.value.copy(U.uDmg.value); Ud.uWreck.value = U.uWreck.value; Ud.uBias.value.copy(bias);
     const o = new THREE.Group(), a = new THREE.Mesh(G.g, mats.dbody), b = new THREE.Mesh(G.gl, mats.dline); a.castShadow = true; a.customDepthMaterial = mats.ddepth; a.frustumCulled = b.frustumCulled = false; a.position.copy(G.ctr).negate(); b.position.copy(a.position); o.add(a, b);
     o.position.copy(G.ctr).applyQuaternion(group.quaternion).add(group.position); o.quaternion.copy(group.quaternion); parent.add(o);
     debris.add({ o, half: G.half, v: outDir(side, part).add(vel), spin: new THREE.Vector3(rnd(6) + (part === HOOD ? 6 : 0), rnd(5), rnd(6)), plane: plane(), onEnd: p => p.o.removeFromParent() });
@@ -108,33 +109,35 @@ export function createCar(cfg, opt = {}) {
     cone.visible = hd > .02 && wreck < .3; glow.visible = on > .02 || brakeK > .02; flame.visible = U.uFlame.value > .02;
     const k = clamp((f - .25) / .35, 0, 1), kr = clamp((r - .25) / .35, 0, 1), ho = clamp((f - .4) / .4, 0, 1), tr = clamp((r - .5) / .36, 0, 1);
     setPart(HOOD, ho ? .06 + ho * .3 + sh * .025 * (.3 + sp) + sp * ho * .12 : 0, 0, ho * .03, 0, 0, 0);
-    setPart(BF, -k * .05, k * .06, k ? .03 + k * .16 + sh * .018 * (.2 + sp) : 0, 0, -k * .02, -k * .03);
-    setPart(BR, kr * .05, kr * .06, kr ? .03 + kr * .15 + sh2 * .02 * (.2 + sp) : 0, 0, -kr * .02, kr * .03);
+    const sf = bias.x > 0 ? 1 : -1, sr = bias.y > 0 ? 1 : -1; pivots[BF].x = -.7 * sf; pivots[BR].x = -.7 * sr; // отвисает тот край, которым ударились
+    setPart(BF, -k * .05, -sf * k * .06, k ? -sf * (.03 + k * .16 + sh * .018 * (.2 + sp)) : 0, 0, -k * .02, -k * .03);
+    setPart(BR, kr * .05, sr * kr * .06, kr ? -sr * (.03 + kr * .15 + sh2 * .02 * (.2 + sp)) : 0, 0, -kr * .02, kr * .03);
     const kl = clamp((l - .15) / .2, 0, 1), kq = clamp((rt - .15) / .2, 0, 1); setPart(ML, kl * .5, 0, kl * .7 + kl * sh * .08, 0, 0, 0); setPart(MR, kq * .5, 0, -kq * .7 - kq * sh * .08, 0, 0, 0);
     const wl = clamp((l - .45) / .33, 0, 1), wr = clamp((rt - .45) / .33, 0, 1); setPart(FL, 0, wl * (.07 + sh * .006), 0, 0, 0, 0); setPart(FR, 0, -wr * (.07 + sh * .006), 0, 0, 0, 0);
     const dl = clamp((l - .6) / .32, 0, 1), dr = clamp((rt - .6) / .32, 0, 1); setPart(DL, 0, -dl * (.2 + sh2 * .05 * sp), 0, 0, 0, 0); setPart(DR, 0, dr * (.2 + sh2 * .05 * sp), 0, 0, 0, 0);
     setPart(TRUNK, tr ? -(.04 + tr * .22 + sh2 * .02 * sp) : 0, 0, 0, 0, 0, 0); setPart(WING, 0, 0, kr * .1 + (kr ? sh * .015 : 0), 0, 0, 0); setPart(MUF, kr * .14 + (kr ? sh2 * .02 : 0), kr * .1, 0, 0, 0, 0);
     setPart(KL, 0, -steer, 0, 0, 0, 0); setPart(KR, 0, -steer, 0, 0, 0, 0); U.uPart.value[POP].makeTranslation(0, (pop - 1) * B.popY, 0);
-    const drop = c.kit === 'stock' ? -.005 : -.03; chassis.position.set(Math.sin(roll) * -.15, drop + rise - .07 * squash, 0); chassis.rotation.set(pitch, 0, roll);
+    const drop = c.kit === 'stock' ? -.005 : -.03; chassis.position.set(Math.sin(roll) * -.15, drop + rise - .07 * squash, 0); chassis.rotation.set(pitch + tiltP, 0, roll + tiltR);
     for (let i = 0; i < 4; i++) { if (wgone[i]) { m1.makeScale(0, 0, 0); wheels.setMatrixAt(i, m1); continue; }
-      const front = i < 2, right = i & 1, sd = right ? 1 : -1, bend = (front ? f : r) * .35 + (right ? rt : l) * .5 + wreck * .8, cam = (front ? .045 : .03) + (c.kit === 'stock' ? 0 : .02) + bend * .12;
+      const front = i < 2, right = i & 1, sd = right ? 1 : -1, bend = (front ? f * (1 + sd * bias.x * .8) : r * (1 + sd * bias.y * .8)) * .35 + (right ? rt : l) * .5 + wreck * .8, cam = (front ? .045 : .03) + (c.kit === 'stock' ? 0 : .02) + bend * .12;
       m1.makeRotationY((front ? -steer : 0) - sd * bend * .06 * (front ? 1 : 0)); m2.makeRotationZ(sd * cam); m1.multiply(m2); if (!right) { m3.makeRotationY(Math.PI); m1.multiply(m3); } m3.makeRotationX((front ? aF : aR) * (right ? -1 : 1)); m1.multiply(m3);
       if (squash > .01) { m2.makeScale(1 + .12 * squash, 1 - .24 * squash, 1 + .06 * squash); m1.premultiply(m2); } m1.setPosition(sd * (B.trackX - bend * .02), (R + Math.sin(Math.abs(cam)) * .1) * (1 - .24 * squash) + lift[i], front ? S.zF : S.zR); wheels.setMatrixAt(i, m1); }
     wheels.instanceMatrix.needsUpdate = true;
   }
-  // каждое колесо стоит на земле само; если земля выше, чем хватает хода подвески, приподнимается и кузов
-  const lift = new Float32Array(4); let rise = 0, squash = 0;
-  function plant() {
-    let up = 0; v2.set(0, 1, 0).applyQuaternion(group.quaternion); const ok = groundAt && v2.y > .8, S = B.M.S;
-    for (let i = 0; i < 4; i++) { let y = 0; if (ok) { v1.set((i & 1 ? 1 : -1) * B.trackX, 0, i < 2 ? S.zF : S.zR).applyQuaternion(group.quaternion).add(group.position); y = (num(groundAt(v1.x, v1.z)) - v1.y) / v2.y; y = y < -.3 ? -.05 : clamp(y, -.07, .6); } lift[i] = y; up = Math.max(up, y - .05); }
-    rise = up;
+  // каждое колесо стоит на земле само; кузов наклоняется вслед за колёсами, а не подпрыгивает целиком над ними
+  const lift = new Float32Array(4); let rise = 0, squash = 0, tiltP = 0, tiltR = 0;
+  function plant(k = 1) {
+    v2.set(0, 1, 0).applyQuaternion(group.quaternion); const ok = groundAt && v2.y > .8, S = B.M.S;
+    for (let i = 0; i < 4; i++) { let y = 0; if (ok) { v1.set((i & 1 ? 1 : -1) * B.trackX, 0, i < 2 ? S.zF : S.zR).applyQuaternion(group.quaternion).add(group.position); y = (num(groundAt(v1.x, v1.z)) - v1.y) / v2.y; y = y < -.3 ? -.05 : clamp(y, -.07, .45); } lift[i] = y; }
+    const [a, b, c2, d] = lift, mid = (a + b + c2 + d) / 4, pf = (a + b - c2 - d) / 4, pr = (b + d - a - c2) / 4, twist = Math.abs(a + d - b - c2) / 4, up = Math.max(0, mid + twist + Math.abs(pf) + Math.abs(pr) - .05), on = Math.min(1, up * 12);
+    rise += (Math.max(0, mid + twist - .05) * on - rise) * k; tiltP += (Math.atan2(pf * 2, S.zR - S.zF) * on - tiltP) * k; tiltR += (Math.atan2(pr * 2, B.trackX * 2) * on - tiltR) * k;
   }
   // пятно неона и тень ложатся на рельеф под машиной
   function conform() {
     if (!dirtyGround && lastP.distanceToSquared(group.position) < 1e-6 && Math.abs(lastQ.dot(group.quaternion)) > .999999) return;
     dirtyGround = false; lastP.copy(group.position); lastQ.copy(group.quaternion); const P = pg.attributes.position; v2.set(0, 1, 0).applyQuaternion(group.quaternion); let fade = clamp((v2.y - .35) * 3, 0, 1);
-    if (groundAt && fade > 0) { let h = 0; for (let i = 0; i < P.count; i++) { v1.set(P.getX(i), 0, P.getZ(i)).applyQuaternion(group.quaternion).add(group.position); const y = clamp((num(groundAt(v1.x, v1.z)) - v1.y) / v2.y, -6, 1.5); h += y / P.count; P.setY(i, y + .04); } fade *= clamp(1.2 + h * .8, 0, 1); }
-    else for (let i = 0; i < P.count; i++) P.setY(i, .04);
+    if (groundAt && fade > 0) { let h = 0; for (let i = 0; i < P.count; i++) { v1.set(P.getX(i), 0, P.getZ(i)).applyQuaternion(group.quaternion).add(group.position); const y = clamp((num(groundAt(v1.x, v1.z)) - v1.y) / v2.y, -6, 1.5); h += y / P.count; P.setY(i, y + .012); } fade *= clamp(1.2 + h * .8, 0, 1); }
+    else for (let i = 0; i < P.count; i++) P.setY(i, .012);
     U.uFade.value = fade; P.needsUpdate = true;
   }
   function update(dt, st) {
@@ -147,11 +150,11 @@ export function createCar(cfg, opt = {}) {
     aF = (aF + speed / R * dt) % 6.283185307; aR = (aR + (Number.isFinite(st.wheelSpin) ? st.wheelSpin : speed / R) * dt) % 6.283185307;
     brakeK += ((st.brake ? 1 : 0) - brakeK) * (1 - Math.exp(-dt * 25)); pop = clamp(pop + (night > .3 ? dt : -dt) * 1.6, 0, 1); U.uNight.value = night;
     demo = Math.max(0, demo - dt); const ft = Math.max(clamp(num(st.flame), 0, 1), demo > 0 ? .75 : 0); fl = ft > fl ? ft : fl + (ft - fl) * (1 - Math.exp(-dt * 16)); U.uFlame.value = fl; glowColor();
-    drops(dt); plant(); pose(); conform(); live = !!group.parent;
+    drops(dt); plant(1 - Math.exp(-dt * 30)); pose(); conform(); live = !!group.parent;
     if (debris.list.length) { debris.step(dt); let any = false; for (let i = 0; i < debris.list.length; i++) { const p = debris.list[i]; if (p.wheel) { p.o.updateMatrix(); dwheels.setMatrixAt(p.idx, p.o.matrix); any = true; } } if (any) dwheels.instanceMatrix.needsUpdate = true; }
     dwheels.visible = dwline.visible = debris.list.some(isWheel);
   }
-  function reset() { for (const k in dmg) dmg[k] = eff[k] = 0; wreck = 0; gone.fill(0); wgone.fill(0); debris.clear(); U.uDmg.value.set(0, 0, 0, 0); U.uWreck.value = 0; U.uBroke.value.fill(0); pose(); }
+  function reset() { for (const k in dmg) dmg[k] = eff[k] = 0; bias.set(0, 0); wreck = 0; gone.fill(0); wgone.fill(0); debris.clear(); U.uDmg.value.set(0, 0, 0, 0); U.uWreck.value = 0; U.uBroke.value.fill(0); pose(); }
   function dispose() { debris.clear(); for (const p of partCache.values()) if (p) { p.g.dispose(); p.gl.dispose(); } if (scrapGeo) scrapGeo.dispose(); group.removeFromParent(); dwheels.removeFromParent(); dwline.removeFromParent(); for (const o of [body, line, glass, cone, glow, flame, wheels, wline]) o.geometry.dispose(); for (const o of [wheels, wline, dwheels, dwline]) o.dispose(); pg.dispose(); tex.dispose(); for (const k in mats) mats[k].dispose(); canvas.width = canvas.height = 1; }
   setConfig(cfg);
   return { group, setConfig, update, setDamage, reset, dispose };
