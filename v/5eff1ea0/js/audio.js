@@ -14,7 +14,7 @@ function play(n, g = 1, rate = 1) { const b = S[n]; if (!b || !ctx) return false
 const any = (n, k) => n + (1 + Math.floor(Math.random() * k));
 let wind, rain, squeal, sq2, amb;
 export function initAudio() {
-  if (started) { if (ctx.state === 'suspended') ctx.resume(); return; } started = true;
+  if (started) { if (ctx.state !== 'running') ctx.resume(); const t = synG && (menuOn ? TK.my_menu || TK.menu : TK.my_race || TK.race); if (t?.el?.paused) t.el.play().catch(() => {}); return; } started = true; // телефон пускает звук только после касания
   ctx = new AudioContext(); const comp = N('DynamicsCompressor', { threshold: -14, ratio: 5 }); master = N('Gain', { gain: 0.9 }); master.connect(comp).connect(ctx.destination); sfx = N('Gain'); mus = N('Gain'); sfx.connect(master); mus.connect(master);
   noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   wind = loop(500, 0.5, 'lowpass'); rain = loop(3800, 0.35); squeal = loop(1050, 9); sq2 = loop(1650, 12); amb = loop(320, 0.6);
@@ -48,6 +48,8 @@ export const snd = {
   rail() { if (play('rail', 0.9)) return; burst(1500, 1, 0.8, 0.8, 'bandpass', 300); for (const f of [410, 667, 1130]) tone(f, 0.7, 0.12, 'triangle', f * 0.93); this.hit(12); },
   bang(type, g = 1, q = 0.5) { if (!ctx || g < 0.01) return; let pr = 1; const V = { rally: ['antilag', 0.74, 1.15], rotary: ['street', 1.4, 0.95], crackle: ['street', 1.12, 0.55], v8: ['street', 0.7, 1.15] }[type]; if (V) { type = V[0]; pr = V[1]; g *= V[2]; } const T = { street: [0.1, 170, 1], antilag: [0.17, 115, 1.3], }[type] || [0.1, 170, 1]; g *= T[2]; if (play(any('bang_' + (S['bang_' + type + '1'] ? type : 'street'), 3), 0.75 * g, pr * (0.92 + q * 0.18))) { tone(T[1] * 0.6, T[0] * 1.3, 0.35 * g, 'sine', 34); return; } burst(1500 + q * 900, 0.7, T[0], 0.7 * g, 'lowpass', 180); burst(3400, 1, T[0] * 0.5, 0.35 * g); tone(T[1] * (0.9 + q * 0.25), T[0] * 1.4, 0.6 * g, 'square', 42); },
   pick() { if (!ctx) return; tone(660, 0.09, 0.22, 'triangle', 990); setTimeout(() => tone(1180, 0.16, 0.22, 'triangle', 1560), 80); },
+  // дверной «динь-дон»: кто-то вошёл; ниже и тише — вышел
+  join() { [[784, 0], [1175, 0.13], [1568, 0.26]].forEach(([f, t]) => { tone(f, 0.55, 0.3, 'sine', 0, sfx, t); tone(f * 2, 0.3, 0.09, 'triangle', 0, sfx, t); }); }, left() { tone(660, 0.3, 0.2, 'sine', 0, sfx, 0); tone(440, 0.45, 0.2, 'sine', 0, sfx, 0.14); },
   toss() { if (!ctx) return; burst(900, 0.8, 0.28, 0.3, 'bandpass', 2600); },
   splat(g = 1) { if (!ctx || g < 0.02 || play('splat', 0.9 * g, 0.92 + Math.random() * 0.16)) return; burst(700, 0.6, 0.22, 0.8 * g, 'lowpass', 140); burst(2200, 1, 0.12, 0.3 * g); },
   nitro() { if (!ctx || play('nitro', 0.7)) return; burst(1200, 0.5, 1.6, 0.6, 'bandpass', 4200); },

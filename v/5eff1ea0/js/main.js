@@ -71,7 +71,7 @@ const setActs = (done) => ({ track: (v) => done({ track: v }), time: (v) => done
 function applySet(ch) { Object.assign(set, ch); save(); swap(() => { const nt = set.track !== trackId; loadWorld(set); if (nt) showroom(); }); }
 let codeIn = '';
 function menuMain() {
-  ui.main({ name: prof.name, set }, { ...ui.volActs, name: (v) => { prof.name = v; save(); }, code: (v) => { codeIn = v; }, solo: startSolo, host: () => joinRoom(''), join: () => (codeIn.trim().length === 6 ? joinRoom(codeIn.trim().toUpperCase()) : ui.toast('Type the 6 letter code')), garage: () => garage(menuMain), ...setActs((c) => { applySet(c); menuMain(); }) });
+  ui.main({ name: prof.name, set }, { ...ui.volActs, name: (v) => { v = v.trim(); if (v) { prof.name = v; save(); } }, code: (v) => { codeIn = v; }, solo: startSolo, host: () => joinRoom(''), join: () => (codeIn.trim().length === 6 ? joinRoom(codeIn.trim().toUpperCase()) : ui.toast('Type the 6 letter code')), garage: () => garage(menuMain), ...setActs((c) => { applySet(c); menuMain(); }) });
 }
 const LIM = [{ id: 'stock', name: 'Factory', hint: 'every car has its own' }, { id: 'street', name: 'Street', hint: 'steady pops' }, { id: 'antilag', name: 'Anti-lag', hint: 'random loud bangs' }, { id: 'crackle', name: 'Crackle', hint: 'soft, lazy pops' }, { id: 'rally', name: 'Rally', hint: 'slow, huge hops' }, { id: 'rotary', name: 'Rotary', hint: 'sharp uneven brap' }, { id: 'v8', name: 'Big V8', hint: 'deep and heavy' }];
 const SETUP = [
@@ -94,19 +94,28 @@ for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { orb.
 addEventListener('wheel', (e) => { if (state === 'garage' && !e.target.closest('.card')) orb.dist = clamp(orb.dist * (1 + Math.sign(e.deltaY) * 0.08), 4.4, 10); }, { passive: true });
 // --- сеть
 async function joinRoom(code) {
-  ui.toast(code ? 'Connecting…' : 'Opening a room…', 15000);
+  wk = ''; ui.toast(code ? 'Connecting…' : 'Opening a room…', 15000);
   try { await net.open(code, { name: prof.name, cfg, set }); ui.toast('', 1); } catch (e) { ui.toast(/not found|host/.test(e.message) ? e.message : 'Cannot reach the network', 3500); }
 }
 const copyLink = () => { const u = net.link(); (navigator.clipboard?.writeText(u) || Promise.reject()).then(() => ui.toast('Invite link copied'), () => ui.toast(u, 9000)); };
+let nameT = 0, seen = null, wk = '';
+const rename = (v) => { v = v.trim(); if (!v) return; prof.name = v; save(); clearTimeout(nameT); nameT = setTimeout(() => net.room && net.send({ t: 'me', name: prof.name, cfg }), 500); };
+// кто вошёл и вышел: звук, надпись, а если вкладка не на экране — ещё и заголовок вкладки
+const TITLE = document.title; addEventListener('visibilitychange', () => { if (!document.hidden) document.title = TITLE; });
+function whoCame(m) {
+  const now = new Map(m.players.map((p) => [p.id, p.name])), old = seen?.code === m.code ? seen.ids : null; seen = { code: m.code, ids: now }; if (!old) return;
+  for (const [id, n] of now) if (!old.has(id) && id !== net.id) { snd.join(); ui.toast(`${n} joined`, 2600); if (document.hidden) document.title = `● ${n} joined`; }
+  if (state !== 'race') for (const [id, n] of old) if (!now.has(id)) { snd.left(); ui.toast(`${n} left`, 2200); }
+}
 function lobby() {
   const r = net.room; if (!r) return menuMain(); state = 'menu';
-  ui.lobby(r, net.id, { ...ui.volActs, copy: copyLink, start: () => net.send({ t: 'start' }), garage: () => garage(lobby), exit: () => { net.leave(); toMenu(); }, ...setActs((c) => net.send({ t: 'set', set: { ...r.set, ...c } })) });
+  ui.lobby(r, net.id, { ...ui.volActs, name: rename, copy: copyLink, start: () => net.send({ t: 'start' }), garage: () => garage(lobby), exit: () => { net.leave(); toMenu(); }, ...setActs((c) => net.send({ t: 'set', set: { ...r.set, ...c } })) }, prof.name);
 }
 function lobbyWorld() { swap(() => { const r = net.room; if (!r) return; const nt = r.set.track !== trackId; loadWorld(r.set); if (nt || racers.length !== 1) showroom(); }); }
 function onNet(m) {
   if (m.t === 'err') return ui.toast(m.m);
   if (m.t === 'lost') { ui.toast('The host closed the room or the connection was lost', 5000); if (!solo || state !== 'race') toMenu(); return; }
-  if (m.t === 'room') { solo = false; if (state === 'race') { for (const p of m.players) { const r = racers.find((x) => x.key === p.id + ':0'); if (r && p.res && !r.me) r.fin = p.res; } if (shown) results(); } else if (state === 'menu') { lobbyWorld(); lobby(); } return; }
+  if (m.t === 'room') { solo = false; whoCame(m); if (state === 'race') { for (const p of m.players) { const r = racers.find((x) => x.key === p.id + ':0'); if (r && p.res && !r.me) r.fin = p.res; } if (shown) results(); } else if (state === 'menu') { const k = m.code + JSON.stringify(m.set); if (k !== wk) { wk = k; lobbyWorld(); } lobby(); } return; }
   if (m.t === 'go') {
     if (state === 'race' || !net.room) return; const pl = net.room.players, l = m.order.map((id) => pl.find((p) => p.id === id)).filter(Boolean).map((p) => (p.id === net.id ? { key: p.id + ':0', me: true, name: p.name, cfg } : { key: p.id + ':0', remote: true, name: p.name, cfg: p.cfg })), host = net.room.host;
     for (let i = 0; l.length < 4 && i < m.set.bots; i++) l.push(host === net.id ? { key: `${host}:${i + 1}`, isBot: i + 1, name: BOTN[i], cfg: { ...botCfg(i), type: CARS[i % CARS.length].id } } : { key: `${host}:${i + 1}`, remote: true, isBotR: true, name: BOTN[i], cfg: { ...DEFAULT_CFG, type: CARS[i % CARS.length].id, paint: PAINTS[(i * 5 + 3) % PAINTS.length].id } });
@@ -128,15 +137,23 @@ function results() {
   ui.hud(false); ui.results(l, { solo, title: me.fin?.dnf ? 'Did not finish' : l.length > 1 ? (l.some((x) => x.wait) ? 'Finished! Waiting for the rest' : i === 0 ? 'You win!' : `Place ${i + 1}`) : 'Downhill clear' }, { again: startSolo, exit: () => { if (solo) toMenu(); else backToRoom(); } });
 }
 function backToRoom() { if (!net.room) return toMenu(); swap(() => { state = 'menu'; clearRacers(); loadWorld(net.room.set); showroom(); lobby(); }); }
-function pause() { if (state !== 'race' || shown) return; paused = !paused; if (!paused) return ui.close(); ui.pause(solo, { ...ui.volActs, resume: () => { paused = false; ui.close(); }, again: startSolo, exit: () => { paused = false; ui.close(); if (finished) return; if (solo) toMenu(); else { finish(me, true); } } }); }
+const canRoad = () => state === 'race' && raceT > 0 && !finished && !paused && !(me.car.tumble && me.car.tumble < 0.6);
+function pause() { if (state !== 'race' || shown) return; paused = !paused; if (!paused) return ui.close(); ui.pause(solo, { ...ui.volActs, resume: () => { paused = false; ui.close(); }, road: () => { paused = false; ui.close(); if (canRoad()) me.car.respawn(); }, again: startSolo, exit: () => { paused = false; ui.close(); if (finished) return; if (solo) toMenu(); else { finish(me, true); } } }); }
 
 // --- ввод
 const K = {}, G = { steer: 0, thr: 0, brk: 0, hb: false, rev: false }; let padPrev = 0;
-addEventListener('keydown', (e) => { if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return; if (/^(Arrow|Space)/.test(e.code) && state === 'race') e.preventDefault(); if (e.repeat) return; K[e.code] = 1; initAudio(); if (e.code === 'Escape' || e.code === 'KeyP') pause(); if (e.code === 'KeyC') camMode = (camMode + 1) % 3; if ((e.code === 'KeyF' || e.code === 'KeyQ' || e.code === 'Enter') && state === 'race' && !paused && !finished) useItem(me); if (e.code === 'KeyM') { vol.mute = !vol.mute; applyVol(); ui.toast(vol.mute ? 'Sound off' : 'Sound on', 1200); } if (e.code === 'KeyR' && state === 'race' && raceT > 0 && !finished && !paused && !(me.car.tumble && me.car.tumble < 0.6)) { me.car.respawn(); } });
-addEventListener('keyup', (e) => { K[e.code] = 0; }); addEventListener('blur', () => { for (const k in K) K[k] = 0; }); addEventListener('pointerdown', () => initAudio());
+addEventListener('keydown', (e) => { if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return; if (/^(Arrow|Space)/.test(e.code) && state === 'race') e.preventDefault(); if (e.repeat) return; K[e.code] = 1; initAudio(); if (e.code === 'Escape' || e.code === 'KeyP') pause(); if (e.code === 'KeyC') camMode = (camMode + 1) % 3; if ((e.code === 'KeyF' || e.code === 'KeyQ' || e.code === 'Enter') && state === 'race' && !paused && !finished) useItem(me); if (e.code === 'KeyM') { vol.mute = !vol.mute; applyVol(); ui.toast(vol.mute ? 'Sound off' : 'Sound on', 1200); } if (e.code === 'KeyR' && canRoad()) { me.car.respawn(); } });
+addEventListener('keyup', (e) => { K[e.code] = 0; }); addEventListener('blur', () => { for (const k in K) K[k] = 0; }); for (const t of ['pointerdown', 'pointerup', 'click']) addEventListener(t, () => initAudio());
+// телефон: касание поднимает перевёрнутую машину, игра на весь экран боком, экран не гаснет
+if (touch.on) {
+  addEventListener('pointerdown', (e) => { if (state === 'race' && !e.target.closest('button') && me?.car?.tumble > 0.9 && canRoad()) me.car.respawn(); });
+  const awake = () => navigator.wakeLock?.request('screen').catch(() => {}); document.addEventListener('visibilitychange', () => { if (!document.hidden) awake(); });
+  addEventListener('click', (e) => { if (!e.target.closest('[data-a=solo],[data-a=host],[data-a=join],[data-a=start],[data-a=again]')) return; awake(); const d = document.documentElement; if (!document.fullscreenElement) d.requestFullscreen?.({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('landscape')).catch(() => {}); }, true);
+}
 function input() {
   G.steer = (K.ArrowRight || K.KeyD ? 1 : 0) - (K.ArrowLeft || K.KeyA ? 1 : 0); G.thr = K.ArrowUp || K.KeyW ? 1 : 0; G.brk = K.ArrowDown || K.KeyS ? 1 : 0; G.hb = !!K.Space; G.rev = !!(K.ShiftLeft || K.ShiftRight || K.KeyE || touch.v);
   if (touch.on) { G.steer += touch.r - touch.l; G.brk = Math.max(G.brk, touch.b); G.hb ||= !!touch.h; if (!G.brk) G.thr = 1; }
+  if (touch.p) { touch.p = 0; pause(); }
   if (touch.i) { touch.i = 0; if (state === 'race' && !paused && !finished) useItem(me); }
   const p = navigator.getGamepads?.()[0]; if (p) { const x = p.axes[0] || 0; if (Math.abs(x) > 0.12) G.steer = Math.sign(x) * ((Math.abs(x) - 0.12) / 0.88) ** 1.3; G.thr = Math.max(G.thr, p.buttons[7]?.value || 0); G.brk = Math.max(G.brk, p.buttons[6]?.value || 0); G.hb ||= !!(p.buttons[0]?.pressed || p.buttons[5]?.pressed); G.rev ||= !!(p.buttons[2]?.pressed ); const b = (p.buttons[3]?.pressed ? 1 : 0) | (p.buttons[9]?.pressed ? 2 : 0) | (p.buttons[1]?.pressed ? 4 : 0) | (p.buttons[4]?.pressed ? 8 : 0), n = b & ~padPrev; padPrev = b; if (n & 1) camMode = (camMode + 1) % 3; if (n & 2) pause(); if (n & 8 && state === 'race' && !paused && !finished) useItem(me); if (n & 4 && state === 'race' && raceT > 0 && !finished && !(me.car.tumble && me.car.tumble < 0.6)) me.car.respawn(); }
   return G;
