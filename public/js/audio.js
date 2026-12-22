@@ -1,7 +1,7 @@
 // Весь звук синтезируется: моторы, шины, ветер, дождь, удары, фоновая музыка.
 let ctx, master, sfx, mus, noiseBuf, started = false;
 const N = (type, o = {}) => { const n = ctx['create' + type](); for (const k in o) if (n[k] instanceof AudioParam) n[k].value = o[k]; else n[k] = o[k]; return n; };
-const set = (p, v, t = 0.05) => p.setTargetAtTime(v, ctx.currentTime, t);
+const set = (p, v, t = 0.05) => Number.isFinite(v) && p.setTargetAtTime(v, ctx.currentTime, t);
 export const vol = { music: 0.55, sfx: 0.8, mute: false, rev: 0.4, slow: 1 };
 try { Object.assign(vol, JSON.parse(localStorage.tougeVol || '{}')); } catch {}
 export function applyVol() { localStorage.tougeVol = JSON.stringify(vol); if (!ctx) return; set(master.gain, vol.mute ? 0 : 0.9); set(sfx.gain, vol.sfx); set(mus.gain, vol.music * 0.5); myFx(); }

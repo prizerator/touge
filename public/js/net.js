@@ -85,16 +85,29 @@ export class Net {
 export const pack = (bot, t, c, score) => [bot, Math.round(t), c.x, c.y + (c.hop || 0), c.z, c.yaw, c.pitch, c.roll, c.vx * (c.slow || 1), c.vz * (c.slow || 1), c.delta, c.wheel, c.slip, (c.braking ? 1 : 0) | (c.tumble ? 2 : 0) | (c.grounded ? 4 : 0) | (c.flat > 0 ? 8 : 0), c.dmg.f, c.dmg.r, c.dmg.l, c.dmg.rt, c.pr.s, score, c.beta, c.wreck || 0, c.flame || 0, (Math.round((c.dmg.fs || 0) * 9) + 9) * 20 + Math.round((c.dmg.rs || 0) * 9) + 9].map((v) => Math.round(v * 1000) / 1000);
 const la = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
 export class Remote {
-  constructor() { this.buf = []; this.s = null; }
-  push(d) { const b = this.buf; if (b.length && d[1] <= b[b.length - 1][1]) return; b.push(d); if (b.length > 30) b.shift(); }
-  sample(t) {
-    const b = this.buf; if (!b.length) return null; let i = b.length - 1; while (i > 0 && b[i][1] > t) i--;
-    const A = b[i], B = b[i + 1], o = this.s || (this.s = { dmg: {} });
-    if (B && A[1] <= t && Math.hypot(B[2] - A[2], B[4] - A[4]) < 12) {
-      const T = (B[1] - A[1]) / 1000, k = (t - A[1]) / (B[1] - A[1]), k2 = k * k, k3 = k2 * k, h0 = 2 * k3 - 3 * k2 + 1, h1 = k3 - 2 * k2 + k, h2 = -2 * k3 + 3 * k2, h3 = k3 - k2;
-      o.x = h0 * A[2] + h1 * T * A[8] + h2 * B[2] + h3 * T * B[8]; o.z = h0 * A[4] + h1 * T * A[9] + h2 * B[4] + h3 * T * B[9]; o.y = A[3] + (B[3] - A[3]) * k;
-      o.yaw = la(A[5], B[5], k); o.pitch = la(A[6], B[6], k); o.roll = la(A[7], B[7], k); o.delta = A[10] + (B[10] - A[10]) * k;
-    } else { const e = Math.min(0.25, Math.max(0, (t - A[1]) / 1000)); o.x = A[2] + A[8] * e; o.z = A[4] + A[9] * e; o.y = A[3]; o.yaw = A[5]; o.pitch = A[6]; o.roll = A[7]; o.delta = A[10]; }
+  constructor() { this.buf = []; this.lat = []; this.s = null; this.clk = null; this.base = 0; this.delay = 120; this.ex = this.ey = this.ez = this.ew = 0; this.guess = null; }
+  // часы соперника свои: по приходу пакетов узнаём, насколько он «в прошлом» и как неровно доходят; общие часы скачут, когда компьютер занят
+  push(d, now = performance.now()) {
+    const b = this.buf, last = b[b.length - 1]; if (last && d[1] < last[1] - 1500) { b.length = 0; this.lat.length = 0; this.clk = null; } else if (last && d[1] <= last[1]) return;
+    b.push(d); if (b.length > 40) b.shift(); const q = this.lat; q.push([now - d[1], last && b.length > 1 ? Math.min(400, d[1] - last[1]) : 50]); if (q.length > 80) q.shift();
+    const l = q.map((x) => x[0]).sort((x, y) => x - y), g = q.map((x) => x[1]).sort((x, y) => x - y), hi = Math.min(q.length - 1, Math.floor(q.length * 0.95)); this.base = l[0];
+    const want = Math.min(480, Math.max(90, l[hi] - l[0] + g[hi] + 15)); this.delay += (want - this.delay) * (want > this.delay ? 0.25 : 0.02);
+  }
+  sample(now) {
+    const b = this.buf; if (!b.length) return null; const goal = now - this.base - this.delay, step = this.clk === null ? 0 : now - this.at; this.at = now;
+    if (this.clk === null || Math.abs(goal - this.clk - step) > 700) this.clk = goal; else { const e = goal - this.clk - step; this.clk += step + Math.max(-0.12 * step, Math.min(0.12 * step, e * 0.06)); }
+    const t = this.clk; let i = b.length - 1; while (i > 0 && b[i][1] > t) i--;
+    const A = b[i], B = b[i + 1], o = this.s || (this.s = { dmg: {} }), had = this.guess, px = o.x, py = o.y, pz = o.z, pw = o.yaw, sec = step / 1000;
+    const T = B ? (B[1] - A[1]) / 1000 : 0, way = B ? Math.hypot(B[2] - A[2], B[4] - A[4]) : 0, sp = B ? Math.max(Math.hypot(A[8], A[9]), Math.hypot(B[8], B[9])) : 0, near = B && way < 12 + sp * T * 1.6;
+    if (B && A[1] <= t && near) {
+      const k = (t - A[1]) / (B[1] - A[1]), k2 = k * k, k3 = k2 * k, h0 = 2 * k3 - 3 * k2 + 1, h1 = k3 - 2 * k2 + k, h2 = -2 * k3 + 3 * k2, h3 = k3 - k2, M = T * Math.min(1, 1.5 * way / Math.max(0.01, sp * T));
+      o.x = h0 * A[2] + h1 * M * A[8] + h2 * B[2] + h3 * M * B[8]; o.z = h0 * A[4] + h1 * M * A[9] + h2 * B[4] + h3 * M * B[9]; o.y = A[3] + (B[3] - A[3]) * k;
+      o.yaw = la(A[5], B[5], k); o.pitch = la(A[6], B[6], k); o.roll = la(A[7], B[7], k); o.delta = A[10] + (B[10] - A[10]) * k; this.guess = null;
+    } else { const e = 0.3 * (1 - Math.exp(-Math.max(0, t - A[1]) / 300)); o.x = A[2] + A[8] * e; o.z = A[4] + A[9] * e; o.y = A[3]; o.yaw = A[5]; o.pitch = A[6]; o.roll = A[7]; o.delta = A[10]; this.guess = t > A[1] ? A : null; }
+    // угадали неточно — подтягиваем плавно, а не прыжком
+    if (had && this.guess !== had && px !== undefined) { const L = b[b.length - 1], x = px + L[8] * sec - o.x, y = py - o.y, z = pz + L[9] * sec - o.z; if (Math.hypot(x, y, z) < 9) { this.ex = x; this.ey = y; this.ez = z; this.ew = Math.atan2(Math.sin(pw - o.yaw), Math.cos(pw - o.yaw)); } else this.ex = this.ey = this.ez = this.ew = 0; }
+    else { const f = Math.exp(-sec * 5); this.ex *= f; this.ey *= f; this.ez *= f; this.ew *= f; }
+    o.x += this.ex; o.y += this.ey; o.z += this.ez; o.yaw += this.ew;
     const L = B || A; o.vx = L[8]; o.vz = L[9]; o.wheel = L[11]; o.slip = L[12]; o.braking = !!(L[13] & 1); o.tumble = !!(L[13] & 2); o.grounded = !!(L[13] & 4); o.flat = L[13] & 8 ? 1 : 0; o.dmg.f = L[14]; o.dmg.r = L[15]; o.dmg.l = L[16]; o.dmg.rt = L[17]; { const q = L[23] ?? 189; o.dmg.fs = (Math.floor(q / 20) - 9) / 9; o.dmg.rs = (q % 20 - 9) / 9; } o.s = L[18]; o.score = L[19]; o.beta = L[20]; o.wreck = L[21] || 0; o.flame = L[22] || 0; o.vy = 0; o.speed = Math.hypot(o.vx, o.vz); return o;
   }
 }

@@ -121,6 +121,8 @@ export const ui = {
   gmode: 'auto', gopen: false,
   gfx() { return `<details class="gfx" ${this.gopen ? 'open' : ''}><summary>Graphics</summary><div class="gseg">${[['auto', 'Auto', 'picks for you'], ['smooth', 'Smooth', 'faster, simpler'], ['sharp', 'Sharp', 'best picture']].map(([k, n, h]) => `<button data-a="gfx" data-v="${k}" class="${this.gmode === k ? 'sel' : ''}">${n}<small>${h}</small></button>`).join('')}</div><p class="ginfo"></p></details><div class="nmt"><span>Names over cars</span><button data-a="names">${this.names ? "On" : "Off"}</button></div>`; },
   gfxSync(m) { this.gmode = m; menu.querySelectorAll('[data-a=gfx]').forEach((b) => b.classList.toggle('sel', b.dataset.v === m)); },
+  // браузер работает без видеокарты: говорим сразу, а не прячем в меню графики
+  soft() { const d = document.createElement('div'); d.id = 'soft'; d.innerHTML = '<b>Your graphics card is not being used</b><p>The browser draws the game without it, so everything is slow and rivals may jump.</p><p>Chrome or Edge: Settings, System, turn on <i>Use graphics acceleration when available</i>, then restart the browser.</p><button>Got it</button>'; d.querySelector('button').onclick = () => d.remove(); document.body.append(d); },
   gfxInfo(f) { const d = menu.querySelector('.gfx'); if (!d) return; this.gopen = d.open; if (d.open) txt($('.ginfo', d), f()); },
   // что играет в меню: всегда на виду, с переключением
   player() { return `<div class="mtk"><i class="eq"><u></u><u></u><u></u></i><div><span></span><b></b></div><button data-a="mprev" aria-label="Previous track">‹</button><button data-a="mnext" aria-label="Next track">Next ›</button></div>`; },

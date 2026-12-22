@@ -15,11 +15,13 @@ const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c'),
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.outputColorSpace = THREE.SRGBColorSpace;
 const gpu = (() => { const g = renderer.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'); return e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)) : ''; })();
 // графика: auto подбирает сама и запоминает для этого экрана; smooth — легче; sharp — всё на максимум, ничего не снижает
-const WEAK = touch.on || (/Intel|UHD|Iris|SwiftShader|Basic Render|Mali|Adreno|Radeon\(TM\) (Graphics|Vega)|Radeon Graphics|Vega \d|GeForce (GT |MX|9\d\dM|8\d\dM)/i.test(gpu) && !/Arc\(TM\) [AB]\d/i.test(gpu)), STRONG = !WEAK && /RTX|RX (6[6-9]|7|9)\d|Apple M\d/i.test(gpu), SCR = screen.width + 'x' + screen.height;
+const SOFT = /SwiftShader|Basic Render|llvmpipe|softpipe|Software/i.test(gpu) || Q.has('soft'); // браузер рисует без видеокарты
+if (SOFT) renderer.shadowMap.enabled = false;
+const WEAK = SOFT || touch.on || (/Intel|UHD|Iris|SwiftShader|Basic Render|Mali|Adreno|Radeon\(TM\) (Graphics|Vega)|Radeon Graphics|Vega \d|GeForce (GT |MX|9\d\dM|8\d\dM)/i.test(gpu) && !/Arc\(TM\) [AB]\d/i.test(gpu)), STRONG = !WEAK && /RTX|RX (6[6-9]|7|9)\d|Apple M\d/i.test(gpu), SCR = screen.width + 'x' + screen.height;
 let gfx = { mode: 'auto' }; try { gfx = { ...gfx, ...JSON.parse(localStorage.tougeGfx || '{}') }; } catch {} if (gfx.scr !== SCR) gfx = { mode: gfx.mode, scr: SCR }; gfx.k ||= 1;
 const saveGfx = () => { localStorage.tougeGfx = JSON.stringify(gfx); }, wantQ = () => Q.get('q') || (gfx.mode === 'sharp' ? 'high' : gfx.mode === 'smooth' || WEAK || gfx.low ? 'low' : 'high');
 let quality = wantQ(), pr = 1;
-const pickPr = () => { const sharp = gfx.mode === 'sharp', px = sharp || STRONG && gfx.mode === 'auto' ? 8.4e6 : gfx.mode === 'smooth' || WEAK ? 2.1e6 : 3.8e6; return Math.min(devicePixelRatio, sharp ? 2 : touch.on ? 1.2 : 1.75, Math.sqrt(px / Math.max(1, innerWidth * innerHeight))) * (sharp ? 1 : gfx.k); };
+const pickPr = () => { if (SOFT && gfx.mode !== 'sharp') return Math.min(1, Math.sqrt(3.6e5 / Math.max(1, innerWidth * innerHeight))); const sharp = gfx.mode === 'sharp', px = sharp || STRONG && gfx.mode === 'auto' ? 8.4e6 : gfx.mode === 'smooth' || WEAK ? 2.1e6 : 3.8e6; return Math.min(devicePixelRatio, sharp ? 2 : touch.on ? 1.2 : 1.75, Math.sqrt(px / Math.max(1, innerWidth * innerHeight))) * (sharp ? 1 : gfx.k); };
 const cam = new THREE.PerspectiveCamera(65, 1, 0.25, 12000); cam.rotation.order = 'YXZ';
 function resize() { pr = pickPr(); renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); post?.setSize(innerWidth, innerHeight, pr); } addEventListener('resize', resize); let post = null; resize();
 
@@ -33,7 +35,7 @@ const spec = (c) => CARS.find((x) => x.id === c.type) || CARS[0];
 
 // --- мир
 let scene, world, track, fx, items, trackId, cur = {}, headlight, lamp; const cache = new Map();
-post = createPost?.(renderer, { quality }) || null; post?.setSize(innerWidth, innerHeight, pr);
+post = SOFT ? null : createPost?.(renderer, { quality }) || null; if (SOFT) ui.soft(); post?.setSize(innerWidth, innerHeight, pr);
 function loadWorld(s) {
   if (s.track !== trackId) {
     trackId = s.track; let w = cache.get(trackId);
@@ -70,7 +72,7 @@ function begin2(s, list, at) {
   ui.close(); clearRacers(); loadWorld(s); fx.clear();
   for (const r of track.rails) if (r.broken) { r.broken = false; } if (world.resetRails) world.resetRails(); items.reset(); ui.splat(0);
   list.forEach((o, i) => { const r = addRacer({ ...o, slot: i, col: COL[i] }); if (o.me) me = r; if (o.remote) r.remote = new Remote(); if (o.isBot) r.bot = new Bot(0.55 + 0.2 * (i % 3), i % 2 ? 1.6 : -1.6, i * 2.1); }); items.alone = list.length < 2;
-  goAt = at ?? performance.now() + 4300; raceT = 0; lap = 0; finished = shown = paused = false; state = 'race'; camT.init = false; lastCount = 9; ui.hud(true); hintI = 0; if (touch.on) localStorage.tougeGuide = guideN = guideN + 1;
+  goAt = at ?? performance.now() + 4300; raceT = 0; lap = 0; sendOff = net.off; finished = shown = paused = false; state = 'race'; camT.init = false; lastCount = 9; ui.hud(true); hintI = 0; if (touch.on) localStorage.tougeGuide = guideN = guideN + 1;
 }
 function startSolo() { solo = true; const l = [{ key: 'me', me: true, name: prof.name, cfg }]; for (let i = 0; i < set.bots; i++) l.push({ key: 'b' + i, isBot: i + 1, name: BOTN[i], cfg: botCfg(i) }); begin(set, l); }
 function toMenu() { solo = true; swap(() => { state = 'menu'; loadWorld(set); showroom(); menuMain(); }); }
@@ -119,7 +121,7 @@ function lobby() {
 }
 // меню графики; подробность мира меняется только с новой загрузкой, в комнате не перезагружаемся, чтобы не выкинуть игрока
 function setGfx(mode) { gfx = { mode, scr: SCR, k: 1 }; saveGfx(); bench.bad = 0; bench.trial = null; bench.t = -1.5; bench.n = 0; const q = wantQ(); post?.setQuality(q); resize(); ui.gfxSync(gfx.mode); if (q !== quality && state === 'menu' && !net.room) { ui.toast('Loading…', 3000); setTimeout(() => location.reload(), 250); } }
-const gfxInfo = () => `${/SwiftShader|Basic Render/i.test(gpu) ? 'No graphics card in use! Turn on graphics acceleration in the browser settings. ' : ''}${gpu.replace(/^ANGLE \([^,]*, */, '').replace(/ \(0x.*| Direct3D.*|, *D3D.*/g, '').slice(0, 60)} · ${renderer.domElement.width}×${renderer.domElement.height} · ${Math.round(bench.f || fps)} fps`;
+const gfxInfo = () => `${SOFT ? 'No graphics card in use! Turn on graphics acceleration in the browser settings. ' : ''}${gpu.replace(/^ANGLE \([^,]*, */, '').replace(/ \(0x.*| Direct3D.*|, *D3D.*/g, '').slice(0, 60)} · ${renderer.domElement.width}×${renderer.domElement.height} · ${Math.round(bench.f || fps)} fps`;
 // друзьям в комнате видно, где игрок: в комнате, в гараже, в гонке, смотрит итоги
 setInterval(() => { if (!net.room) return; const w = state === 'garage' ? 'garage' : state === 'race' ? (finished ? 'results' : 'race') : 'room', p = net.room.players.find((x) => x.id === net.id); if (p && p.where !== w) net.send({ t: 'where', w }); }, 400);
 setInterval(() => { ui.gfxInfo(gfxInfo); ui.trk(); }, 500);
@@ -199,7 +201,7 @@ function useItem(r) {
   if (k === 'sticks') { const x = c.x - Math.sin(c.yaw) * 5, z = c.z + Math.cos(c.yaw) * 5; items.stick(x, z, r); if (r.me) snd.toss(); send(k, x, z); }
   if (r.o) shout(r, k); r.item = null; if (r.me) ui.item2(null);
 }
-const near01 = (r) => { const d = Math.hypot(r.o.x - me.o.x, r.o.z - me.o.z); return Math.max(0, 1 - d / 55) ** 2; };
+const near01 = (r) => { if (!r.o || !me.o) return 0; const d = Math.hypot(r.o.x - me.o.x, r.o.z - me.o.z); return Math.max(0, 1 - d / 55) ** 2; };
 const itemCb = {
   pick(r, i) { r.item = items.kindOf(i); r.itemT = 2 + Math.random() * 5; if (!solo) net.send({ t: 'ev', k: 'pick', a: i }); if (r.me) { snd.pick(); ui.item2(r.item, ITEMS[r.item]); } },
   knock(r, big, v) { if (!r.car) return; const c = r.car, k = big === 1 ? 0.84 : big === 2 ? 1 : 0.985; c.vx *= k; c.vz *= k; if (big) { c.events.push({ k: 'hit', v: Math.min(8, 3.5 + v * 0.12) }); c.hitT = 1; } if (r.me && !big) { snd.cone(); shake = Math.min(0.6, shake + 0.12); } },
@@ -298,27 +300,28 @@ function tags(dt) {
   ui.tags(L);
 }
 // --- кадр
-let last0 = 0, lap = 0;
+let last0 = 0, lap = 0, sendOff = 0; // sendOff: часы отправки не меняются по ходу заезда
+
 const st = { speed: 0, steer: 0, wheelSpin: 0, slip: 0, brake: false, roll: 0, pitch: 0, night: 0 }, up = new THREE.Vector3(), hudO = { list: [] }; let last = performance.now(), fps = 60;
 // браузер перестал присылать кадры видимой вкладке — толкаем игру сами, чтобы гонка не застыла
 let raf = 0, beat = 0; setInterval(() => { if (!document.hidden && beat && performance.now() - beat > 1200) frame(performance.now()); }, 300);
 function frame(now) {
-  cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); beat = performance.now(); const raw = (now - last) / 1000; last = now; let dt = Math.min(raw, 0.05); if (!world || !me) return; const live = state === 'race' && !(paused && solo); if (musState !== (state === 'race')) { musState = state === 'race'; menuMusic(!musState); }
+  cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); beat = performance.now(); const raw = Math.max(0, now - last) / 1000; last = now; let dt = Math.min(raw, 0.05); if (!world || !me) return; const live = state === 'race' && !(paused && solo); if (musState !== (state === 'race')) { musState = state === 'race'; menuMusic(!musState); }
   input(); if (live) cine.t += dt; ui.cine(state === 'race' && !!me.car?.tumble && cine.t < (cine.on ? 3.4 : CUT));
   if (state === 'race') {
     if (solo) goAt += (paused ? raw : Math.max(0, raw - 0.1)) * 1000; raceT = (now - goAt) / 1000; const n = Math.ceil(-raceT);
     if (n !== lastCount && n <= 3) { if (n > 0) { ui.count(n); snd.beep(); } else if (lastCount > 0 && lastCount < 9) { ui.count('GO!', 'go'); snd.beep(true); setTimeout(() => ui.count(''), 900); } lastCount = n; }
   }
   if (live) { acc = Math.min(acc + raw, solo ? 0.1 : 0.4); while (acc >= DT) { acc -= DT; for (const r of racers) if (r.car) stepRacer(r); } } if (state !== 'race') acc = 0;
-  const al = state === 'race' ? acc / DT : 1, nt = net.now() - 120;
-  if (state === 'race' && !solo) { sendT -= raw; if (sendT <= 0) { sendT = 0.05; for (const r of racers) if (r.car) net.send({ t: 's', d: pack(r.isBot || 0, net.now(), r.car, r.score.total) }); } }
+  const al = state === 'race' ? acc / DT : 1, nt = now;
+  if (state === 'race' && !solo) { sendT -= raw; if (sendT <= 0) { sendT = 0.05; for (const r of racers) if (r.car) net.send({ t: 's', d: pack(r.isBot || 0, now - acc * 1000 + sendOff, r.car, r.score.total) }); } }
   for (let i = 0; i < racers.length; i++) {
     const r = racers[i], v = r.vis; let o;
     if (r.car) { const c = r.car, p = r.prev; o = v; v.x = lerp(p.x, c.x, al); v.y = lerp(p.y, c.y, al) + c.hop; v.z = lerp(p.z, c.z, al); v.yaw = p.yaw + angd(p.yaw, c.yaw) * al; v.pitch = p.pitch + angd(p.pitch, c.pitch) * al; v.roll = p.roll + angd(p.roll, c.roll) * al; v.vy = c.vy; v.wreck = c.wreck; if (state === 'race') flames(r, dt); v.flame = c.flame = r.fl || 0; v.vx = c.vx; v.vz = c.vz; v.delta = c.delta; v.wheel = c.wheel; v.slip = c.slip; v.gap = c.wallT > 0 ? c.gap : 9; v.braking = c.braking; v.tumble = c.tumble; v.grounded = c.grounded; v.dmg = c.dmg; v.beta = c.beta; v.speed = c.speed; v.s = c.pr.s; v.bodyRoll = c.bodyRoll; v.bodyPitch = c.bodyPitch + clamp((c.hopA || 0) * 0.35, -0.08, 0.1); v.rev = c.rev; v.boost = c.boost; v.flat = c.flat; v.limiting = c.limiting; }
     else { o = r.remote.sample(nt); if (!o) { const [pi, pl] = P0[r.slot], p = track.pts[pi]; o = v; Object.assign(v, { x: p.x + p.rx * pl, y: p.y, z: p.z + p.rz * pl, yaw: p.th, pitch: -p.grade, roll: 0, vx: 0, vz: 0, delta: 0, wheel: 0, slip: 0, dmg: { f: 0, r: 0, l: 0, rt: 0 }, beta: 0, speed: 0, s: pi * 2, score: 0, grounded: true }); } o.bodyRoll = clamp(o.beta * 0.12, -0.08, 0.08); o.bodyPitch = 0; }
     r.o = o; const g = r.model.group; g.rotation.set(o.pitch, -o.yaw, o.roll); g.position.set(o.x, o.y, o.z); if (o.tumble) { up.set(0, 0.6, 0).applyEuler(g.rotation); g.position.set(o.x - up.x, o.y + 0.6 - up.y, o.z - up.z); }
     st.speed = o.speed; st.steer = o.delta; st.wheelSpin = o.wheel; st.slip = o.slip; st.brake = o.braking || state !== 'race'; st.roll = o.bodyRoll; st.pitch = o.bodyPitch; st.night = world.nightK; st.wreck = o.wreck || 0; st.flat = o.flat || 0; st.vx = o.vx; st.vy = o.vy || 0; st.vz = o.vz; st.flame = state === 'garage' ? (now - gBang < 55 ? 1 : 0) : o.flame || 0; if (state === 'garage') { const c = me.car; c.stepRev(Math.min(dt, 0.02), { thr: 0 }, 0, 0); } if (r.wr0 > 0 && !st.wreck) r.model.reset(); r.wr0 = st.wreck; r.model.setDamage(o.dmg); r.model.update(r.me && state === 'race' ? dt * slowK() : dt, st); if (live || o.tumble) { fx.car(r.me ? dt * slowK() : dt, o, r.sk, world.wet || 0, track.biome); grind(r, o, dt); }
-    if (state === 'race' && !paused) { const d = Math.hypot(o.x - me.vis.x, o.z - me.vis.z); if (r.me) r.eng.update(dt, o.speed, r.car.rev > 0.1 ? 1 : raceT <= 0 ? (touch.on ? 0.1 : G.thr * 0.8) : r.bot ? 0.4 : G.thr, o.slip, 1, 0, o.rev, o.limiting); else { const rx = (o.x - cam.position.x) * cam.matrixWorld.elements[0] + (o.z - cam.position.z) * cam.matrixWorld.elements[2]; r.eng.update(dt, o.speed, 0.7, o.slip, Math.max(0, 1 - d / 60) ** 2 * 0.8, clamp(rx / 14, -0.8, 0.8), o.rev || 0, o.limiting); if (r.remote) { const f = o.flame > 0.9; if (f && !r.wf) snd.bang(limiterOf(r.cfg), Math.max(0, 1 - d / 55) ** 2 * 0.7, Math.random()); r.wf = f; } } } else r.eng.stop();
+    if (state === 'race' && !paused) { const d = Math.hypot(o.x - me.car.x, o.z - me.car.z); if (r.me) r.eng.update(dt, o.speed, r.car.rev > 0.1 ? 1 : raceT <= 0 ? (touch.on ? 0.1 : G.thr * 0.8) : r.bot ? 0.4 : G.thr, o.slip, 1, 0, o.rev, o.limiting); else { const rx = (o.x - cam.position.x) * cam.matrixWorld.elements[0] + (o.z - cam.position.z) * cam.matrixWorld.elements[2]; r.eng.update(dt, o.speed, 0.7, o.slip, Math.max(0, 1 - d / 60) ** 2 * 0.8, clamp(rx / 14, -0.8, 0.8), o.rev || 0, o.limiting); if (r.remote) { const f = o.flame > 0.9; if (f && !r.wf) snd.bang(limiterOf(r.cfg), Math.max(0, 1 - d / 55) ** 2 * 0.7, Math.random()); r.wf = f; } } } else r.eng.stop();
   }
   if (state === 'race') { items.update(live ? dt : 0, racers, itemCb); if (live) for (const r of racers) if (r.bot && r.item && !r.fin && (r.itemT -= dt) < 0) { const to = items.target(r, racers); if (!AIMED[r.item] || to && Math.abs(to.o.s - r.o.s) < 80) useItem(r); else r.itemT = 1.5; } if (AIMED[me.item]) { const to = items.target(me, racers); ui.aim(to ? `${to.name} ${Math.round(Math.abs(to.o.s - me.o.s))} m` : 'nobody near'); } else ui.aim(''); }
   else items.update(dt, [], itemCb);
