@@ -1,6 +1,6 @@
 // Меню, гараж, комната, приборы, итоги — всё на обычном HTML поверх игры.
 import { TRACKS } from './track.js';
-import { vol, applyVol, snd, myMusic, setMyMusic } from './audio.js';
+import { vol, applyVol, snd, myMusic, setMyMusic, menuTrack, nextTrack } from './audio.js';
 export const TIMES = { sunset: ['Sunset', '夕'], day: ['Day', '昼'], night: ['Night', '夜'], dawn: ['Dawn', '朝'] };
 export const WEATHER = { clear: ['Clear', '晴'], rain: ['Rain', '雨'], storm: ['Storm', '雷'], fog: ['Fog', '霧'], snow: ['Snow', '雪'] };
 const JP = { sakura: '桜峠', momiji: '紅葉坂', yuki: '雪ノ峰' }, $ = (s, r = document) => r.querySelector(s), esc = (s) => String(s).replace(/[<>&"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -91,14 +91,15 @@ export const ui = {
       <label class="name">Racer name<input data-i="name" maxlength="14" value="${esc(st.name)}" spellcheck="false"></label></div><div class="right card">${this.picks(st.set)}<details><summary>Sound</summary>${this.vols()}</details>${this.gfx()}</div>`, 'main', a);
   },
   vols() { return `<div class="vols"><label>Music<input type="range" min="0" max="1" step=".05" value="${vol.music}" data-i="vm"></label><label>Sound<input type="range" min="0" max="1" step=".05" value="${vol.sfx}" data-i="vs"></label></div>
-    <p class="myt">Your own music</p><p class="tip">Pick a file from your computer. It stays in your browser, nobody else gets it.</p><div class="mym">${[['menu', 'Menu'], ['race', 'Race']].map(([k, n]) => `<div><span>${n}</span><label class="pick"><b>${esc(myMusic[k]?.name || 'Choose a track')}</b><input type="file" accept="audio/*" data-f="${k}"></label><button data-a="myoff" data-v="${k}" ${myMusic[k] ? '' : 'hidden'} aria-label="Remove ${n} track">×</button></div>`).join('')}</div>
+    <div class="mtk" ${myMusic.menu ? 'hidden' : ''}><span>Menu</span><b>${menuTrack()}</b><button data-a="mnext" aria-label="Next menu track">Next</button></div><p class="myt">Your own music</p><p class="tip">Pick a file from your computer. It stays in your browser, nobody else gets it.</p><div class="mym">${[['menu', 'Menu'], ['race', 'Race']].map(([k, n]) => `<div><span>${n}</span><label class="pick"><b>${esc(myMusic[k]?.name || 'Choose a track')}</b><input type="file" accept="audio/*" data-f="${k}"></label><button data-a="myoff" data-v="${k}" ${myMusic[k] ? '' : 'hidden'} aria-label="Remove ${n} track">×</button></div>`).join('')}</div>
     <div class="vols"><label>Reverb<input type="range" min="0" max="1" step=".05" value="${vol.rev}" data-i="vr"></label><label>Speed<input type="range" min=".6" max="1" step=".05" value="${vol.slow}" data-i="vw"></label></div>`; },
   gmode: 'auto', gopen: false,
   gfx() { return `<details class="gfx" ${this.gopen ? 'open' : ''}><summary>Graphics</summary><div class="gseg">${[['auto', 'Auto', 'picks for you'], ['smooth', 'Smooth', 'faster, simpler'], ['sharp', 'Sharp', 'best picture']].map(([k, n, h]) => `<button data-a="gfx" data-v="${k}" class="${this.gmode === k ? 'sel' : ''}">${n}<small>${h}</small></button>`).join('')}</div><p class="ginfo"></p></details>`; },
   gfxSync(m) { this.gmode = m; menu.querySelectorAll('[data-a=gfx]').forEach((b) => b.classList.toggle('sel', b.dataset.v === m)); },
   gfxInfo(f) { const d = menu.querySelector('.gfx'); if (!d) return; this.gopen = d.open; if (d.open) txt($('.ginfo', d), f()); },
-  mySync() { menu.querySelectorAll('[data-f]').forEach((e) => { const k = e.dataset.f, d = e.closest('div'); d.querySelector('b').textContent = myMusic[k]?.name || 'Choose a track'; d.querySelector('button').hidden = !myMusic[k]; e.value = ''; }); },
-  volActs: { vm: (v) => { vol.music = +v; applyVol(); }, vs: (v) => { vol.sfx = +v; applyVol(); }, vr: (v) => { vol.rev = +v; applyVol(); }, vw: (v) => { vol.slow = +v; applyVol(); }, myoff: (k) => setMyMusic(k, null).then(() => ui.mySync()) },
+  trk() { const d = menu.querySelector('.mtk'); if (!d) return; d.hidden = !!myMusic.menu; txt($('b', d), menuTrack()); },
+  mySync() { this.trk(); menu.querySelectorAll('[data-f]').forEach((e) => { const k = e.dataset.f, d = e.closest('div'); d.querySelector('b').textContent = myMusic[k]?.name || 'Choose a track'; d.querySelector('button').hidden = !myMusic[k]; e.value = ''; }); },
+  volActs: { mnext: () => { nextTrack(); ui.trk(); }, vm: (v) => { vol.music = +v; applyVol(); }, vs: (v) => { vol.sfx = +v; applyVol(); }, vr: (v) => { vol.rev = +v; applyVol(); }, vw: (v) => { vol.slow = +v; applyVol(); }, myoff: (k) => setMyMusic(k, null).then(() => ui.mySync()) },
   garage(g, a) {
     const bar = (v) => `<i style="--v:${v / 5}"></i>`, sw = (key, t, tip) => `<h3>${t}</h3><p class="tip">${tip}</p><div class="sw">${g.paints.map((p) => `<button data-a="opt" data-v="${key}:${p.id}" title="${p.name}" aria-label="${p.name}" class="${g.cfg[key] === p.id ? 'sel' : ''}" style="background:${p.hex}"></button>`).join('')}</div>`;
     const opt = (o) => `<h3>${o.label}</h3>${o.tip || TIP[o.key] ? `<p class="tip">${o.tip || TIP[o.key]}</p>` : ''}<div class="seg">${o.values.map((v) => `<button data-a="opt" data-v="${o.key}:${v.id}" class="${(g.cfg[o.key] ?? o.values[0].id) === v.id ? 'sel' : ''}">${v.name}${v.hint ? `<small>${v.hint}</small>` : ''}</button>`).join('')}</div>`;

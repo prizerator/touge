@@ -118,7 +118,7 @@ function lobby() {
 // меню графики; подробность мира меняется только с новой загрузкой, в комнате не перезагружаемся, чтобы не выкинуть игрока
 function setGfx(mode) { gfx = { mode, scr: SCR, k: 1 }; saveGfx(); bench.bad = 0; bench.trial = null; bench.t = -1.5; bench.n = 0; const q = wantQ(); post?.setQuality(q); resize(); ui.gfxSync(gfx.mode); if (q !== quality && state === 'menu' && !net.room) { ui.toast('Loading…', 3000); setTimeout(() => location.reload(), 250); } }
 const gfxInfo = () => `${/SwiftShader|Basic Render/i.test(gpu) ? 'No graphics card in use! Turn on graphics acceleration in the browser settings. ' : ''}${gpu.replace(/^ANGLE \([^,]*, */, '').replace(/ \(0x.*| Direct3D.*|, *D3D.*/g, '').slice(0, 60)} · ${renderer.domElement.width}×${renderer.domElement.height} · ${Math.round(bench.f || fps)} fps`;
-setInterval(() => ui.gfxInfo(gfxInfo), 1000);
+setInterval(() => { ui.gfxInfo(gfxInfo); ui.trk(); }, 1000);
 // подбор на ходу: снизили что-то — смотрим, стало ли быстрее; не помогло (монитор 30 Гц, слабый процессор) — возвращаем чёткость
 const bench = { t: -4, n: 0, f: 0, bad: 0, trial: null, st: '' };
 function tune(raw) {
@@ -285,6 +285,6 @@ function frame(now) {
   // если медленно — снижаем чёткость, а не плавность
   if (raw < 0.2) fps += (1 / Math.max(raw, 0.001) - fps) * 0.03; if (now > 5000) tune(raw);
 }
-window.__g = { orb, get me() { return me; }, get track() { return track; }, get racers() { return racers; }, get fps() { return fps; }, get raceT() { return raceT; }, renderer, net, get gfx() { return { ...gfx, quality, fx: !post?.low, bad: bench.bad, f: bench.f, info: gfxInfo() }; }, get pr() { return pr; }, get finished() { return finished; }, K, useItem, get mus() { return audioDbg.mus; }, get items() { return items; }, auto() { me.bot = new Bot(1, 0, 1); }, get world() { return world; } };
+window.__g = { audio: audioDbg, orb, get me() { return me; }, get track() { return track; }, get racers() { return racers; }, get fps() { return fps; }, get raceT() { return raceT; }, renderer, net, get gfx() { return { ...gfx, quality, fx: !post?.low, bad: bench.bad, f: bench.f, info: gfxInfo() }; }, get pr() { return pr; }, get finished() { return finished; }, K, useItem, get mus() { return audioDbg.mus; }, get items() { return items; }, auto() { me.bot = new Bot(1, 0, 1); }, get world() { return world; } };
 ui.gmode = gfx.mode; loadWorld(set); showroom(); menuMain(); requestAnimationFrame(frame); document.fonts?.load('20px Dela');
 if (Q.get('room')) { codeIn = Q.get('room').toUpperCase(); history.replaceState(null, '', location.pathname); joinRoom(codeIn); } else if (Q.has('go')) startSolo();
