@@ -52,6 +52,8 @@ export const snd = {
   join() { [[784, 0], [1175, 0.13], [1568, 0.26]].forEach(([f, t]) => { tone(f, 0.55, 0.3, 'sine', 0, sfx, t); tone(f * 2, 0.3, 0.09, 'triangle', 0, sfx, t); }); }, left() { tone(660, 0.3, 0.2, 'sine', 0, sfx, 0); tone(440, 0.45, 0.2, 'sine', 0, sfx, 0.14); },
   toss() { if (!ctx) return; burst(900, 0.8, 0.28, 0.3, 'bandpass', 2600); },
   splat(g = 1) { if (!ctx || g < 0.02 || play('splat', 0.9 * g, 0.92 + Math.random() * 0.16)) return; burst(700, 0.6, 0.22, 0.8 * g, 'lowpass', 140); burst(2200, 1, 0.12, 0.3 * g); },
+  stab() { if (!ctx) return; tone(900, 0.07, 0.3, 'square', 180); burst(3800, 0.7, 1.1, 0.5, 'bandpass', 900); tone(120, 0.18, 0.4, 'sine', 50); },
+  nori() { if (!ctx) return; burst(1100, 1.4, 0.35, 0.45, 'bandpass', 380); },
   nitro() { if (!ctx || play('nitro', 0.7)) return; burst(1200, 0.5, 1.6, 0.6, 'bandpass', 4200); },
   cone() { if (!ctx || play('cone', 0.7, 0.85 + Math.random() * 0.3)) return; burst(500, 1.2, 0.09, 0.5, 'lowpass', 160); tone(190, 0.1, 0.3, 'square', 90); },
   pop() { if (play(any('bang_street', 3), 0.3, 0.9 + Math.random() * 0.25)) { play('blow', 0.32, 0.95 + Math.random() * 0.12); return; } burst(900, 0.8, 0.09, 0.5, 'lowpass', 200); setTimeout(() => burst(1300, 1, 0.07, 0.35, 'lowpass', 260), 70); },
