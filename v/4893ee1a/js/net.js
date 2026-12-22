@@ -81,8 +81,8 @@ export class Net {
   leave() { this.stay(''); this.send({ t: 'leave' }); this.close(); }
   link() { return (this.p2p && LOCAL ? SITE : location.origin + location.pathname) + '?room=' + this.room.code; }
 }
-// d: [bot, t, x, y, z, yaw, pitch, roll, vx, vz, steer, wheel, slip, flags, f, r, l, rt, s, score, beta, wreck, flame]
-export const pack = (bot, t, c, score) => [bot, Math.round(t), c.x, c.y + (c.hop || 0), c.z, c.yaw, c.pitch, c.roll, c.vx, c.vz, c.delta, c.wheel, c.slip, (c.braking ? 1 : 0) | (c.tumble ? 2 : 0) | (c.grounded ? 4 : 0) | (c.flat > 0 ? 8 : 0), c.dmg.f, c.dmg.r, c.dmg.l, c.dmg.rt, c.pr.s, score, c.beta, c.wreck || 0, c.flame || 0].map((v) => Math.round(v * 1000) / 1000);
+// d: [bot, t, x, y, z, yaw, pitch, roll, vx, vz, steer, wheel, slip, flags, f, r, l, rt, s, score, beta, wreck, flame, стороны ударов]
+export const pack = (bot, t, c, score) => [bot, Math.round(t), c.x, c.y + (c.hop || 0), c.z, c.yaw, c.pitch, c.roll, c.vx * (c.slow || 1), c.vz * (c.slow || 1), c.delta, c.wheel, c.slip, (c.braking ? 1 : 0) | (c.tumble ? 2 : 0) | (c.grounded ? 4 : 0) | (c.flat > 0 ? 8 : 0), c.dmg.f, c.dmg.r, c.dmg.l, c.dmg.rt, c.pr.s, score, c.beta, c.wreck || 0, c.flame || 0, (Math.round((c.dmg.fs || 0) * 9) + 9) * 20 + Math.round((c.dmg.rs || 0) * 9) + 9].map((v) => Math.round(v * 1000) / 1000);
 const la = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
 export class Remote {
   constructor() { this.buf = []; this.s = null; }
@@ -95,6 +95,6 @@ export class Remote {
       o.x = h0 * A[2] + h1 * T * A[8] + h2 * B[2] + h3 * T * B[8]; o.z = h0 * A[4] + h1 * T * A[9] + h2 * B[4] + h3 * T * B[9]; o.y = A[3] + (B[3] - A[3]) * k;
       o.yaw = la(A[5], B[5], k); o.pitch = la(A[6], B[6], k); o.roll = la(A[7], B[7], k); o.delta = A[10] + (B[10] - A[10]) * k;
     } else { const e = Math.min(0.25, Math.max(0, (t - A[1]) / 1000)); o.x = A[2] + A[8] * e; o.z = A[4] + A[9] * e; o.y = A[3]; o.yaw = A[5]; o.pitch = A[6]; o.roll = A[7]; o.delta = A[10]; }
-    const L = B || A; o.vx = L[8]; o.vz = L[9]; o.wheel = L[11]; o.slip = L[12]; o.braking = !!(L[13] & 1); o.tumble = !!(L[13] & 2); o.grounded = !!(L[13] & 4); o.flat = L[13] & 8 ? 1 : 0; o.dmg.f = L[14]; o.dmg.r = L[15]; o.dmg.l = L[16]; o.dmg.rt = L[17]; o.s = L[18]; o.score = L[19]; o.beta = L[20]; o.wreck = L[21] || 0; o.flame = L[22] || 0; o.vy = 0; o.speed = Math.hypot(o.vx, o.vz); return o;
+    const L = B || A; o.vx = L[8]; o.vz = L[9]; o.wheel = L[11]; o.slip = L[12]; o.braking = !!(L[13] & 1); o.tumble = !!(L[13] & 2); o.grounded = !!(L[13] & 4); o.flat = L[13] & 8 ? 1 : 0; o.dmg.f = L[14]; o.dmg.r = L[15]; o.dmg.l = L[16]; o.dmg.rt = L[17]; { const q = L[23] ?? 189; o.dmg.fs = (Math.floor(q / 20) - 9) / 9; o.dmg.rs = (q % 20 - 9) / 9; } o.s = L[18]; o.score = L[19]; o.beta = L[20]; o.wreck = L[21] || 0; o.flame = L[22] || 0; o.vy = 0; o.speed = Math.hypot(o.vx, o.vz); return o;
   }
 }

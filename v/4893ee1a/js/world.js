@@ -14,7 +14,7 @@ const TIME = {
   day: { sky: ['#1c5fc4', '#4a9cec', '#a3d8f8', '#dff2fa'], haze: '#b9dcf0', hazeSun: '#d6ebf2', dir: [0.55, 0.62, 0.1], ld: [0.62, 0.95, 0.35], sun: '#fff0d2', si: 3.7, hs: '#b4d6ff', hg: '#8f946e', hi: 1.75, disk: '#fffbe8', dr: 0.032, glow: '#5a5848', ridge: '#3f7f96', cl: ['#ffffff', '#d3e6f8', '#8fb4dc'], cir: 0.55, rim: '#fff2c8', shade: '#6f86b8', seaL: '#ffffff', seaD: '#a9cbe6', sea: 0.75, fog: 1 / 900, night: 0 },
   sunset: { sky: ['#31287c', '#b04a8e', '#ff7c50', '#ffd078'], haze: '#ea8a7c', hazeSun: '#ffc868', dir: [0.66, 0.115, -0.74], ld: [0.72, 0.5, -0.42], sun: '#ff9a4e', si: 4.2, hs: '#b592e0', hg: '#b5706a', hi: 1.85, disk: '#fff3c4', dr: 0.058, glow: '#ff8a3a', ridge: '#5b3a78', cl: ['#ffd0a0', '#f08a88', '#8f5a9e'], cir: 0.8, rim: '#ffb454', shade: '#8a5aa0', seaL: '#ffc79a', seaD: '#c0709a', sea: 0.85, fog: 1 / 820, night: 0.5 },
   dawn: { sky: ['#5578c0', '#a9b4e2', '#ffc2bc', '#ffeab4'], haze: '#f2c6c4', hazeSun: '#ffe2a0', dir: [0.86, 0.13, -0.4], ld: [0.85, 0.55, -0.1], sun: '#ffcf98', si: 3.2, hs: '#b6c6f4', hg: '#c79a96', hi: 2.0, disk: '#fff8dc', dr: 0.052, glow: '#ffb070', ridge: '#7f86b4', cl: ['#fff2dc', '#ffc0b6', '#a99fd0'], cir: 0.7, rim: '#ffe0a0', shade: '#8a88c4', seaL: '#fff2e0', seaD: '#e6b0bc', sea: 0.95, fog: 1 / 540, night: 0.42 },
-  night: { sky: ['#04061f', '#111f5e', '#38469a', '#b0719a'], haze: '#38437e', hazeSun: '#7f86cc', dir: [0.56, 0.36, -0.75], ld: [0.6, 0.75, -0.3], sun: '#b4ccff', si: 1.95, hs: '#5a72cc', hg: '#3a3468', hi: 1.5, disk: '#fbf6e0', dr: 0.06, glow: '#5f78c8', ridge: '#1c2660', cl: ['#b9c8f6', '#4c5fae', '#262c6c'], cir: 0.35, rim: '#9ab6ff', shade: '#5a68b4', seaL: '#6c88cc', seaD: '#2a3f80', sea: 0.35, fog: 1 / 850, night: 1 },
+  night: { sky: ['#01010a', '#040821', '#0e1744', '#33285a'], haze: '#0d1130', hazeSun: '#2c3468', dir: [0.56, 0.36, -0.75], ld: [0.6, 0.75, -0.3], sun: '#b4ccff', si: 0.62, hs: '#4660c4', hg: '#2c2760', hi: 0.4, disk: '#fbf6e0', dr: 0.06, glow: '#6a84d8', ridge: '#070a24', cl: ['#5a6cae', '#1a2458', '#0c1030'], cir: 0.35, rim: '#9ab6ff', shade: '#3f4b8c', seaL: '#3a529a', seaD: '#0c1636', sea: 0.35, fog: 1 / 850, night: 1 },
 };
 // g — во что уводим цвет, m — насколько, l — яркость солнца, a — рассеянный свет
 const WEATHER = {
@@ -24,7 +24,7 @@ const WEATHER = {
   fog: { cov: 0.75, m: 0.5, l: 0.45, a: 1.15, fog: 10.5, lay: 0.32, wet: 0.25, wind: 0.6, valley: 1, ca: 0, dark: 0.95 },
   snow: { cov: 0.8, m: 0.5, l: 0.5, a: 1.12, fog: 4.6, lay: 0.08, wet: 0.12, wind: 1.1, valley: 0.95, ca: 0.25, dark: 0.95 },
 };
-const GREY = { day: '#93a5b8', sunset: '#8a7590', dawn: '#a3a3b2', night: '#26345c' };
+const GREY = { day: '#93a5b8', sunset: '#8a7590', dawn: '#a3a3b2', night: '#141d3c' };
 const BIO = { sakura: { litter: '#ffb7d0', p: ['#ffc4da', '#ff9cc2'], leafy: 0 }, autumn: { litter: '#d9572a', p: ['#ff6a2a', '#ffc53a'], leafy: 1 }, snow: { litter: '#c9d2e0', p: ['#ffffff', '#dfe8ff'], leafy: 0 } };
 
 // виадук в долине и ночной поезд с огоньками
@@ -65,7 +65,7 @@ export function createWorld(scene, renderer, track, opt = {}) {
     L.fromArray(T.ld).normalize(); Lx.set(0, 1, 0).cross(L).normalize(); Ly.crossVectors(L, Lx); sun.shadow.intensity = weather === 'clear' ? 0.92 : 0.6;
     scene.background.copy(U.uFogCol.value); scene.fog.color.copy(U.uFogCol.value); scene.fog.near = 10; scene.fog.far = 1.7 / U.uFogD.value;
     const isRain = weather === 'rain' || (storm && !bliz), isSnow = weather === 'snow' || bliz || (snowB && weather !== 'rain'); wx.rain.visible = wx.splash.visible = isRain; wx.snow.visible = isSnow; wx.uAmt.value = isSnow && weather === 'clear' ? 0.55 : 1; wx.petals.visible = !snowB && weather !== 'snow'; wx.uPCol.value.set(bio.p[0]); wx.uPCol2.value.set(bio.p[1]); wx.uLeafy.value = bio.leafy; wx.snow.geometry.instanceCount = (low ? 1300 : 3400) * (weather === 'clear' ? 0.3 : 1) | 0;
-    wx.fly.visible = night && !snowB && !isRain && weather !== 'snow'; wx.birds.visible = !night && !isRain && !bliz; wx.gust.visible = weather !== 'fog'; wx.mist.material.uniforms.uMistA.value = weather === 'clear' ? (night ? 0.34 : 0.55) : 0.7; S.uBow.value = weather === 'clear' && !night && (wasRain || time === 'dawn') ? (wasRain ? 1 : 0.45) : 0; wasRain = isRain; S.uMet.value.w = 0; nextMet = 2;
+    wx.fly.visible = night && !isRain && weather !== 'snow' && !bliz; wx.uIce.value = snowB ? 1 : 0; wx.birds.visible = !night && !isRain && !bliz; wx.gust.visible = weather !== 'fog'; wx.mist.material.uniforms.uMistA.value = weather === 'clear' ? (night ? 0.34 : 0.55) : 0.7; S.uBow.value = weather === 'clear' && !night && (wasRain || time === 'dawn') ? (wasRain ? 1 : 0.45) : 0; wasRain = isRain; S.uMet.value.w = 0; nextMet = 2;
     const D = scene.userData; (D.sunDir || (D.sunDir = new THREE.Vector3())).copy(U.uSunDir.value); (D.sunCol || (D.sunCol = new THREE.Color())).set(night ? T.rim : T.hazeSun); D.sunK = (night ? 0.1 : time === 'day' ? 0.5 : 1) * (weather === 'clear' ? 1 : weather === 'fog' ? 0.35 : 0); D.time = time; D.weather = weather;
     flashT = 0; U.uFlash.value = 0; S.uBolt.value.z = 0; nextBolt = 2.5; first = true;
   }
