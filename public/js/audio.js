@@ -14,7 +14,7 @@ function play(n, g = 1, rate = 1) { const b = S[n]; if (!b || !ctx) return false
 const any = (n, k) => n + (1 + Math.floor(Math.random() * k));
 let wind, rain, squeal, sq2, amb;
 export function initAudio() {
-  if (started) { if (ctx.state === 'suspended') ctx.resume(); return; } started = true;
+  if (started) { if (ctx.state !== 'running') ctx.resume(); const t = synG && (menuOn ? TK.my_menu || TK.menu : TK.my_race || TK.race); if (t?.el?.paused) t.el.play().catch(() => {}); return; } started = true; // телефон пускает звук только после касания
   ctx = new AudioContext(); const comp = N('DynamicsCompressor', { threshold: -14, ratio: 5 }); master = N('Gain', { gain: 0.9 }); master.connect(comp).connect(ctx.destination); sfx = N('Gain'); mus = N('Gain'); sfx.connect(master); mus.connect(master);
   noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   wind = loop(500, 0.5, 'lowpass'); rain = loop(3800, 0.35); squeal = loop(1050, 9); sq2 = loop(1650, 12); amb = loop(320, 0.6);
