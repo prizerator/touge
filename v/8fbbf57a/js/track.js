@@ -89,16 +89,19 @@ export function createTrack(id) {
     for (let i = a; i <= b; i++) { const p = P[i], d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < best) { best = d; bi = i; } }
     if (hint >= 0 && best > 400) return project(x, z, -1);
     const p = P[bi], dx = x - p.x, dz = z - p.z, al = dx * p.fx + dz * p.fz, lat = dx * p.rx + dz * p.rz;
-    return { i: bi, p, lat, al, dist: Math.sqrt(best), s: p.s + al, roadY: p.y - p.grade * al };
+    // между точками дороги всё меняется плавно: без ступенек по высоте и вбок на поворотах
+    const q = P[bi + (al > 0 ? 1 : -1)]; if (!q) return { i: bi, p, lat, al, dist: Math.sqrt(best), s: p.s + al, roadY: p.y - p.grade * al, hw: p.hw, rx: p.rx, rz: p.rz, th: p.th };
+    const ex = x - q.x, ez = z - q.z, a2 = ex * q.fx + ez * q.fz, l2 = ex * q.rx + ez * q.rz, u = al * a2 < 0 ? al / (al - a2) : 0, w = 1 - u;
+    return { i: bi, p, lat: lat * w + l2 * u, al, dist: Math.sqrt(best), s: p.s * w + q.s * u, roadY: p.y * w + q.y * u, hw: p.hw * w + q.hw * u, rx: p.rx * w + q.rx * u, rz: p.rz * w + q.rz * u, th: p.th + Math.atan2(Math.sin(q.th - p.th), Math.cos(q.th - p.th)) * u };
   }
   function heightAt(x, z, pr) {
     pr = pr || project(x, z); const over = Math.max(Math.abs(pr.lat), pr.dist > 12 ? pr.dist : 0) - pr.p.hw;
-    if (over <= 1.2) return pr.roadY;
+    if (over <= 1.2 || over < 2.4 && pr.p.side?.[pr.lat > 0 ? 1 : -1] === 'wall') return pr.roadY;
     const t = smooth(1.2, 4, over); return pr.roadY * (1 - t) + terrainAt(x, z) * t;
   }
   // высота земли, как она нарисована (обочина и треугольники рельефа), — чтобы колёса стояли ровно на ней
   function seenAt(x, z, pr) {
-    pr = pr || project(x, z); const over = Math.max(Math.abs(pr.lat), pr.dist > 12 ? pr.dist : 0) - pr.p.hw, y = over < 4.1 ? heightAt(x, z, pr) : -1e9; if (over < 1.3) return y;
+    pr = pr || project(x, z); const over = Math.max(Math.abs(pr.lat), pr.dist > 12 ? pr.dist : 0) - pr.p.hw, y = over < 4.1 ? heightAt(x, z, pr) : -1e9; if (over < 1.3 || over < 2.4 && pr.p.side[pr.lat > 0 ? 1 : -1] !== 'soft' && pr.p.side[pr.lat > 0 ? 1 : -1] !== 'open') return y;
     const u = Math.min(nx - 1.001, Math.max(0, (x - x0) / CELL)), v = Math.min(nz - 1.001, Math.max(0, (z - z0) / CELL)), i = u | 0, j = v | 0, fu = u - i, fv = v - j, q = j * nx + i, a = H[q], b = H[q + 1], c = H[q + nx], d = H[q + nx + 1];
     const t = Math.abs(a - d) < Math.abs(b - c) ? (fv > fu ? a + (c - a) * fv + (d - c) * fu : a + (b - a) * fu + (d - b) * fv) : fu + fv < 1 ? a + (b - a) * fu + (c - a) * fv : d + (c - d) * (1 - fu) + (b - d) * (1 - fv);
     return Math.max(y, t); // на обочине видно то, что выше: полотно или рельеф

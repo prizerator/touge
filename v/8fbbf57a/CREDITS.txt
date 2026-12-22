@@ -1,5 +1,5 @@
 # Credits
-Three.js (MIT), PeerJS (MIT). Race music: "Lantern Pass", original, made for this game. Fonts: Dela Gothic One, Kanit (SIL OFL).
+Three.js (MIT), PeerJS (MIT). Music: "Lantern Pass", "Vending Machine Glow", "Rain on the Guardrail", "Last Train Home", "Harbor Lights", original, made for this game. Fonts: Dela Gothic One, Kanit (SIL OFL).
 
 ## Sounds (via Openverse / Freesound, edited)
 - "Lotus Elise start rev idle.aif" by victormalloy, CC0, https://freesound.org/people/victormalloy/sounds/113205
