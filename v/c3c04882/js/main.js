@@ -255,10 +255,10 @@ function lookAngle(dt) { if (!look.drag && (look.t += dt) > 0.5) { const k = 1 -
 const camT = { init: false, x: 0, y: 0, z: 0, yaw: 0, fov: 65, look: new THREE.Vector3() }, V = new THREE.Vector3();
 function camera(dt, o, t) {
   if (state !== 'race') {
-    const gar = state === 'garage', wide = innerWidth > 820; cam.fov = 46;
+    const gar = state === 'garage', side = gar && innerHeight <= 600 && innerWidth > innerHeight, wide = innerWidth > 820 || side; cam.fov = 46;
     if (gar) { if (orb.auto) orb.yaw += dt * 0.25; else if (!orb.drag) { orb.yaw += orb.vy; orb.vy *= 1 - Math.min(1, dt * 4); } const R = orb.dist * Math.cos(orb.pitch); cam.position.set(o.x + Math.sin(orb.yaw) * R, o.y + 0.65 + Math.sin(orb.pitch) * orb.dist, o.z + Math.cos(orb.yaw) * R); cam.position.y = Math.max(cam.position.y, track.heightAt(cam.position.x, cam.position.z) + 0.25); }
     else { const a = Math.sin(t * 0.12) * 0.22 + spot.cam - track.pts[spot.i].th; cam.position.set(o.x + Math.sin(a) * 8.2, o.y + 1.9, o.z + Math.cos(a) * 8.2); }
-    cam.lookAt(o.x, o.y + 0.75, o.z); if (wide) cam.setViewOffset(innerWidth, innerHeight, innerWidth * (gar ? 0.17 : 0.02), 0, innerWidth, innerHeight); else cam.setViewOffset(innerWidth, innerHeight, 0, innerHeight * 0.18, innerWidth, innerHeight); cam.updateProjectionMatrix(); return;
+    cam.lookAt(o.x, o.y + 0.75, o.z); if (wide) cam.setViewOffset(innerWidth, innerHeight, innerWidth * (side ? 0.29 : gar ? 0.17 : 0.02), 0, innerWidth, innerHeight); else cam.setViewOffset(innerWidth, innerHeight, 0, innerHeight * 0.18, innerWidth, innerHeight); cam.updateProjectionMatrix(); return;
   }
   if (cam.view?.enabled) cam.clearViewOffset(); const v = Math.hypot(o.vx, o.vz), C = camT;
   if (!C.init) { C.init = true; C.yaw = o.yaw; C.x = o.x; C.y = o.y; C.z = o.z; C.fov = 65; C.dist = 6; }

@@ -70,20 +70,23 @@ export function ambience(speed, slip, wet, weather, on, night = false) {
   set(wind.g.gain, (on ? k * k * 0.42 : 0.03) * (LP.wind ? 0.45 : 1), 0.1); if (LP.wind) set(LP.wind.g.gain, (weather === 'storm' ? 0.3 : weather === 'snow' ? 0.2 : 0.06) + (on ? k * k * 0.3 : 0), 0.2); if (LP.night) set(LP.night.g.gain, night && weather !== 'rain' && weather !== 'storm' && weather !== 'snow' ? 0.06 - 0.035 * Math.min(1, k) : 0, 0.5); if (LP.rain) set(LP.rain.g.gain, weather === 'storm' ? 0.42 : weather === 'rain' ? 0.28 : 0, 0.4); set(wind.b.frequency, 260 + k * 900, 0.1); const k2 = skidS ? 0.22 : 1; if (skidS) { set(skidS.g.gain, sq * 0.55, 0.06); set(skidS.s.playbackRate, 0.82 + Math.min(1, speed / 40) * 0.3, 0.08); } set(squeal.g.gain, sq * 0.5 * k2, 0.05); set(sq2.g.gain, sq * 0.26 * k2, 0.05); const w = 1 + Math.sin(ctx.currentTime * 9) * 0.03; set(squeal.b.frequency, (820 + speed * 13) * w, 0.05); set(sq2.b.frequency, (1390 + speed * 17) * w, 0.05);
   set(rain.g.gain, LP.rain ? 0 : weather === 'storm' ? 0.22 : weather === 'rain' ? 0.14 : 0, 0.4); set(amb.g.gain, weather === 'storm' ? 0.3 : weather === 'snow' ? 0.09 : 0.04, 0.4);
 }
-// --- список треков меню: 0 — встроенная мелодия, дальше sfx/m1..m4.m4a (art-source/audio/menu/city.py); играют по кругу
-export const MENU = ['Midnight Drift Club', 'Vending Machine Glow', 'Rain on the Guardrail', 'Last Train Home', 'Harbor Lights'];
-let mi = 0, mt = 0, miss = 0; export const menuTrack = () => myMusic.menu?.name || MENU[mi], menuWait = () => !!mi && !myMusic.menu && !!TK.pl && TK.pl.el.readyState < 3, menuLive = () => ctx?.state === 'running' && vol.music > 0 && !vol.mute;
+// --- список треков меню: 0 — встроенная мелодия, дальше sfx/m1..m7.m4a (art-source/audio/menu/city.py, lofi.py); играют по кругу
+export const MENU = ['Midnight Drift Club', 'Vending Machine Glow', 'Rain on the Guardrail', 'Last Train Home', 'Harbor Lights', 'Paper Lanterns', 'Slow Train to Nara', 'Neon in the Pond'];
+let mi = 0, mt = 0, miss = 0; export const inRace = () => !menuOn, menuTrack = () => (menuOn ? myMusic.menu?.name || MENU[mi] : myMusic.race?.name || 'Lantern Pass'), menuWait = () => menuOn && !!mi && !myMusic.menu && !!TK.pl && TK.pl.el.readyState < 3, menuLive = () => ctx?.state === 'running' && !isHeld() && vol.music > 0 && !vol.mute;
+// пауза плеера: отдельно для меню и заезда, новый заезд всегда начинается с музыкой
+const held = { menu: false, race: false }; export const isHeld = () => held[menuOn ? 'menu' : 'race']; export function playPause() { const k = menuOn ? 'menu' : 'race'; held[k] = !held[k]; if (!held[k] && (vol.mute || !vol.music)) musicOnOff(); menuMusic(menuOn); }
+let was = 0.55; export function musicOnOff() { if (vol.mute || !vol.music) { vol.mute = false; if (!vol.music) vol.music = was; } else { was = vol.music; vol.music = 0; } applyVol(); }
 export function nextTrack(d = 1) {
-  mi = (mi + (d === -1 ? MENU.length - 1 : 1)) % MENU.length; mt = 0; if (!ctx) return; if (!TK.pl) { const el = new Audio(), g = N('Gain', { gain: 0 }); ctx.createMediaElementSource(el).connect(g).connect(mus); el.onended = () => nextTrack(); el.onplaying = () => { miss = 0; }; el.onerror = () => { if (mi && ++miss < 4) nextTrack(); else { mi = 0; menuMusic(menuOn); } }; TK.pl = { el, g, v: 0.55 }; }
+  held.menu = false; mi = (mi + (d === -1 ? MENU.length - 1 : 1)) % MENU.length; mt = 0; if (!ctx) return; if (!TK.pl) { const el = new Audio(), g = N('Gain', { gain: 0 }); ctx.createMediaElementSource(el).connect(g).connect(mus); el.onended = () => nextTrack(); el.onplaying = () => { miss = 0; }; el.onerror = () => { if (mi && ++miss < 4) nextTrack(); else { mi = 0; menuMusic(menuOn); } }; TK.pl = { el, g, v: 0.55 }; }
   if (mi) TK.pl.el.src = `sfx/m${mi}.m4a`; menuMusic(menuOn);
 }
-setInterval(() => { if (ctx?.state === 'running' && menuOn && !mi && !TK.my_menu && !document.hidden && ++mt > 167) nextTrack(); }, 1000);
+setInterval(() => { if (ctx?.state === 'running' && menuOn && !held.menu && !mi && !TK.my_menu && !document.hidden && ++mt > 167) nextTrack(); }, 1000);
 // --- музыка: меню — sfx/menu.wav или menu.m4a (на сайте их нет, играет синтез), заезд — sfx/race.m4a, запасной вариант — синтез
 let synG = null, menuOn = true; const TK = {};
 export function menuMusic(on) {
-  menuOn = on; if (!ctx || !synG) return; const cur = on ? TK.my_menu || (mi ? TK.pl : TK.menu) : TK.my_race || TK.race;
-  for (const k of ['menu', 'pl', 'race', 'my_menu', 'my_race']) { const t = TK[k]; if (!t) continue; const up = t === cur; set(t.g.gain, up ? t.v : 0, up ? 0.5 : 0.35); if (!t.el) continue; clearTimeout(t.w); if (up) { if (k.endsWith('race')) t.el.currentTime = 0; t.el.play().catch(() => {}); } else t.w = setTimeout(() => t.el.pause(), 2500); }
-  set(synG.gain, cur ? 0 : 1, cur ? 0.25 : 0.7);
+  const fresh = on !== menuOn; menuOn = on; if (fresh && !on) held.race = false; const h = isHeld(); if (!ctx || !synG) return; const cur = on ? TK.my_menu || (mi ? TK.pl : TK.menu) : TK.my_race || TK.race;
+  for (const k of ['menu', 'pl', 'race', 'my_menu', 'my_race']) { const t = TK[k]; if (!t) continue; const up = t === cur && !h; set(t.g.gain, up ? t.v : 0, up ? 0.5 : 0.35); if (!t.el) continue; clearTimeout(t.w); if (up) { if (fresh && k.endsWith('race')) t.el.currentTime = 0; t.el.play().catch(() => {}); } else t.w = setTimeout(() => t.el.pause(), h ? 700 : 2500); }
+  set(synG.gain, cur || h ? 0 : 1, cur ? 0.25 : 0.7);
 }
 // --- своя музыка: файл с компьютера игрока, хранится только в его браузере и никуда не отправляется
 export const myMusic = {};
@@ -122,7 +125,7 @@ function music() {
   const LC = CH.map(([, c], i) => [0, 1, 2, 3, 1, 2].map((k, j) => [j * 2 + (j > 2 ? 2 : 0), 2, c[i % 2 ? 3 - k : k] + 12])), FORM = [null, LA, LB, LA, LC, LB, LA, null];
   let step = 0, next = ctx.currentTime + 0.2;
   setInterval(() => {
-    if (ctx.state !== 'running') return; if (next < ctx.currentTime - 0.5) next = ctx.currentTime + 0.05;
+    if (ctx.state !== 'running' || held.menu && menuOn) return; if (next < ctx.currentTime - 0.5) next = ctx.currentTime + 0.05;
     while (next < ctx.currentTime + 0.25) {
       const q = step % 16, bar = Math.floor(step / 16), [b, ch] = CH[bar % 8], t = next + (q % 2 ? s16 * 0.16 : 0), sec = Math.floor(bar / 8) % 8, up = Math.floor(bar / 4) % 2;
       if (q === 0 || q === 6 || (q === 11 && bar % 2)) for (const [i, m0] of ch.entries()) { const m = m0 + (q === 6 && i === up ? 12 : q === 11 && i === 3 ? -12 : 0); note(t + i * 0.008, mid(m), q ? s16 * 2.4 : s16 * 4, 0.075, 'triangle', lp); note(t + i * 0.008, mid(m), s16 * 2, 0.02, 'sawtooth', lp, 9); }
