@@ -1,6 +1,6 @@
 // Меню, гараж, комната, приборы, итоги — всё на обычном HTML поверх игры.
 import { TRACKS } from './track.js';
-import { vol, applyVol, snd } from './audio.js';
+import { vol, applyVol, snd, myMusic, setMyMusic } from './audio.js';
 export const TIMES = { sunset: ['Sunset', '夕'], day: ['Day', '昼'], night: ['Night', '夜'], dawn: ['Dawn', '朝'] };
 export const WEATHER = { clear: ['Clear', '晴'], rain: ['Rain', '雨'], storm: ['Storm', '雷'], fog: ['Fog', '霧'], snow: ['Snow', '雪'] };
 const JP = { sakura: '桜峠', momiji: '紅葉坂', yuki: '雪ノ峰' }, $ = (s, r = document) => r.querySelector(s), esc = (s) => String(s).replace(/[<>&"]/g, (c) => `&#${c.charCodeAt(0)};`);
@@ -70,6 +70,7 @@ export const ui = {
   scr(html, cls, acts) {
     menu.className = 'on ' + cls; menu.innerHTML = html;
     menu.onclick = (e) => { const b = e.target.closest('[data-a]'); if (!b || b.disabled) return; snd.click(); acts[b.dataset.a]?.(b.dataset.v, b); };
+    menu.onchange = async (e) => { const k = e.target.dataset.f, f = e.target.files?.[0]; if (!k || !f) return; const r = await setMyMusic(k, f); ui.mySync(); ui.toast(r ? (r === 'once' ? 'Playing, but not saved for next time' : 'Your track is on') : 'This file cannot be played', 3000); };
     menu.oninput = (e) => { const k = e.target.dataset.i; if (k) acts[k]?.(e.target.value, e.target); };
   },
   picks(set, dis) {
@@ -84,8 +85,11 @@ export const ui = {
       <div class="join"><input data-i="code" maxlength="6" placeholder="CODE" spellcheck="false" aria-label="Room code"><button data-a="join">Join</button></div>
       <label class="name">Racer name<input data-i="name" maxlength="14" value="${esc(st.name)}" spellcheck="false"></label></div><div class="right card">${this.picks(st.set)}<details><summary>Sound</summary>${this.vols()}</details></div>`, 'main', a);
   },
-  vols() { return `<div class="vols"><label>Music<input type="range" min="0" max="1" step=".05" value="${vol.music}" data-i="vm"></label><label>Sound<input type="range" min="0" max="1" step=".05" value="${vol.sfx}" data-i="vs"></label></div>`; },
-  volActs: { vm: (v) => { vol.music = +v; applyVol(); }, vs: (v) => { vol.sfx = +v; applyVol(); } },
+  vols() { return `<div class="vols"><label>Music<input type="range" min="0" max="1" step=".05" value="${vol.music}" data-i="vm"></label><label>Sound<input type="range" min="0" max="1" step=".05" value="${vol.sfx}" data-i="vs"></label></div>
+    <p class="myt">Your own music</p><p class="tip">Pick a file from your computer. It stays in your browser, nobody else gets it.</p><div class="mym">${[['menu', 'Menu'], ['race', 'Race']].map(([k, n]) => `<div><span>${n}</span><label class="pick"><b>${esc(myMusic[k]?.name || 'Choose a track')}</b><input type="file" accept="audio/*" data-f="${k}"></label><button data-a="myoff" data-v="${k}" ${myMusic[k] ? '' : 'hidden'} aria-label="Remove ${n} track">×</button></div>`).join('')}</div>
+    <div class="vols"><label>Reverb<input type="range" min="0" max="1" step=".05" value="${vol.rev}" data-i="vr"></label><label>Speed<input type="range" min=".6" max="1" step=".05" value="${vol.slow}" data-i="vw"></label></div>`; },
+  mySync() { menu.querySelectorAll('[data-f]').forEach((e) => { const k = e.dataset.f, d = e.closest('div'); d.querySelector('b').textContent = myMusic[k]?.name || 'Choose a track'; d.querySelector('button').hidden = !myMusic[k]; e.value = ''; }); },
+  volActs: { vm: (v) => { vol.music = +v; applyVol(); }, vs: (v) => { vol.sfx = +v; applyVol(); }, vr: (v) => { vol.rev = +v; applyVol(); }, vw: (v) => { vol.slow = +v; applyVol(); }, myoff: (k) => setMyMusic(k, null).then(() => ui.mySync()) },
   garage(g, a) {
     const bar = (v) => `<i style="--v:${v / 5}"></i>`, sw = (key, t, tip) => `<h3>${t}</h3><p class="tip">${tip}</p><div class="sw">${g.paints.map((p) => `<button data-a="opt" data-v="${key}:${p.id}" title="${p.name}" aria-label="${p.name}" class="${g.cfg[key] === p.id ? 'sel' : ''}" style="background:${p.hex}"></button>`).join('')}</div>`;
     const opt = (o) => `<h3>${o.label}</h3>${o.tip || TIP[o.key] ? `<p class="tip">${o.tip || TIP[o.key]}</p>` : ''}<div class="seg">${o.values.map((v) => `<button data-a="opt" data-v="${o.key}:${v.id}" class="${(g.cfg[o.key] ?? o.values[0].id) === v.id ? 'sel' : ''}">${v.name}${v.hint ? `<small>${v.hint}</small>` : ''}</button>`).join('')}</div>`;

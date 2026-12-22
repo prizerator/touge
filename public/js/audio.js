@@ -2,9 +2,9 @@
 let ctx, master, sfx, mus, noiseBuf, started = false;
 const N = (type, o = {}) => { const n = ctx['create' + type](); for (const k in o) if (n[k] instanceof AudioParam) n[k].value = o[k]; else n[k] = o[k]; return n; };
 const set = (p, v, t = 0.05) => p.setTargetAtTime(v, ctx.currentTime, t);
-export const vol = { music: 0.55, sfx: 0.8, mute: false };
+export const vol = { music: 0.55, sfx: 0.8, mute: false, rev: 0.4, slow: 1 };
 try { Object.assign(vol, JSON.parse(localStorage.tougeVol || '{}')); } catch {}
-export function applyVol() { localStorage.tougeVol = JSON.stringify(vol); if (!ctx) return; set(master.gain, vol.mute ? 0 : 0.9); set(sfx.gain, vol.sfx); set(mus.gain, vol.music * 0.5); }
+export function applyVol() { localStorage.tougeVol = JSON.stringify(vol); if (!ctx) return; set(master.gain, vol.mute ? 0 : 0.9); set(sfx.gain, vol.sfx); set(mus.gain, vol.music * 0.5); myFx(); }
 const loop = (f, q, type = 'bandpass') => { const s = N('BufferSource', { buffer: noiseBuf, loop: true }), b = N('BiquadFilter', { type, frequency: f, Q: q }), g = N('Gain', { gain: 0 }); s.connect(b).connect(g).connect(sfx); s.start(0, Math.random()); return { b, g }; };
 // записанные звуки; если файл не загрузился, играет синтез
 const S = {}, FILES = ['eng_low', 'eng_mid', 'eng_high', 'skid', 'crash1', 'crash2', 'hit1', 'hit2', 'hit3', 'rail', 'roll', 'blow', 'thunder', 'rain', 'wind', 'night', 'splat', 'nitro', 'cone', ...['street', 'antilag'].flatMap((t) => [1, 2, 3].map((i) => `bang_${t}${i}`))];
@@ -66,9 +66,28 @@ export function ambience(speed, slip, wet, weather, on, night = false) {
 // --- музыка: меню — sfx/menu.wav или menu.m4a (на сайте их нет, играет синтез), заезд — sfx/race.m4a, запасной вариант — синтез
 let synG = null, menuOn = true; const TK = {};
 export function menuMusic(on) {
-  menuOn = on; if (!ctx || !synG) return; const cur = on ? TK.menu : TK.race;
-  for (const k of ['menu', 'race']) { const t = TK[k]; if (!t) continue; const up = t === cur; set(t.g.gain, up ? t.v : 0, up ? 0.5 : 0.35); if (!t.el) continue; clearTimeout(t.w); if (up) { if (k === 'race') t.el.currentTime = 0; t.el.play().catch(() => {}); } else t.w = setTimeout(() => t.el.pause(), 2500); }
+  menuOn = on; if (!ctx || !synG) return; const cur = on ? TK.my_menu || TK.menu : TK.my_race || TK.race;
+  for (const k of ['menu', 'race', 'my_menu', 'my_race']) { const t = TK[k]; if (!t) continue; const up = t === cur; set(t.g.gain, up ? t.v : 0, up ? 0.5 : 0.35); if (!t.el) continue; clearTimeout(t.w); if (up) { if (k.endsWith('race')) t.el.currentTime = 0; t.el.play().catch(() => {}); } else t.w = setTimeout(() => t.el.pause(), 2500); }
   set(synG.gain, cur ? 0 : 1, cur ? 0.25 : 0.7);
+}
+// --- своя музыка: файл с компьютера игрока, хранится только в его браузере и никуда не отправляется
+export const myMusic = {};
+const db = (mode, f) => new Promise((ok, no) => { const o = indexedDB.open('touge', 1); o.onupgradeneeded = () => o.result.createObjectStore('music'); o.onerror = () => no(o.error); o.onsuccess = () => { const t = o.result.transaction('music', mode), q = f(t.objectStore('music')); t.oncomplete = () => { ok(q.result); o.result.close(); }; t.onerror = () => { no(t.error); o.result.close(); }; }; });
+export const myReady = Promise.all(['menu', 'race'].map((k) => db('readonly', (s) => s.get(k)).then((f) => { if (f && !myMusic[k]) myMusic[k] = f; }).catch(() => {})));
+let hall = null;
+function myFx() { for (const k of ['my_menu', 'my_race']) { const t = TK[k]; if (!t) continue; set(t.wet.gain, vol.rev * 1.5); set(t.dry.gain, 1 - vol.rev * 0.35); t.el.playbackRate = vol.slow; } }
+function myPlug(k) {
+  const id = 'my_' + k, old = TK[id]; if (old) { old.el.pause(); URL.revokeObjectURL(old.el.src); old.g.disconnect(); delete TK[id]; }
+  if (ctx && myMusic[k]) {
+    if (!hall) { const n = ctx.sampleRate * 3.2 | 0, b = ctx.createBuffer(2, n, ctx.sampleRate); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); let y = 0; for (let i = 0; i < n; i++) { const t = i / ctx.sampleRate; y += ((Math.random() * 2 - 1) - y) * 0.45; d[i] = y * Math.exp(-t * 1.9) * Math.min(1, t / 0.02); } } hall = b; }
+    const el = new Audio(URL.createObjectURL(myMusic[k])), g = N('Gain', { gain: 0 }), dry = N('Gain'), wet = N('Gain', { gain: 0 }), cv = N('Convolver', { buffer: hall }), hp = N('BiquadFilter', { type: 'highpass', frequency: 220 }), src = ctx.createMediaElementSource(el);
+    el.loop = true; el.preservesPitch = false; src.connect(dry).connect(g); src.connect(hp).connect(cv).connect(wet).connect(g); g.connect(mus); TK[id] = { el, g, dry, wet, v: 0.85 }; myFx();
+  }
+  menuMusic(menuOn);
+}
+export async function setMyMusic(k, file) {
+  if (file) { const ok = await new Promise((r) => { const a = new Audio(), u = URL.createObjectURL(file), z = (v) => { URL.revokeObjectURL(u); r(v); }; a.onloadedmetadata = () => z(true); a.onerror = () => z(false); a.src = u; }); if (!ok) return false; myMusic[k] = file; } else delete myMusic[k];
+  myPlug(k); try { await db('readwrite', (s) => (file ? s.put(file, k) : s.delete(k))); } catch { return 'once'; } return true;
 }
 const got = (u) => fetch(u).then((r) => (r.ok ? r : Promise.reject()));
 const long = (k, u, v) => got(u).then((r) => r.blob()).then((b) => { const el = new Audio(URL.createObjectURL(b)), g = N('Gain', { gain: 0 }); el.loop = true; ctx.createMediaElementSource(el).connect(g).connect(mus); TK[k] = { el, g, v }; });
@@ -77,7 +96,7 @@ const loopWav = (k, u, v) => got(u).then((r) => r.arrayBuffer()).then((b) => ctx
 function music() {
   synG = N('Gain', { gain: 0 }); synG.connect(mus); const re = () => menuMusic(menuOn);
   if (location.hostname.endsWith('github.io')) re(); else loopWav('menu', 'sfx/menu.wav', 1.15).catch(() => long('menu', 'sfx/menu.m4a', 1.15)).catch(() => {}).finally(re);
-  long('race', 'sfx/race.m4a', 0.75).catch(() => {}).finally(re);
+  long('race', 'sfx/race.m4a', 0.75).catch(() => {}).finally(re); myReady.then(() => { myPlug('menu'); myPlug('race'); });
   const bpm = 92, s16 = 60 / bpm / 4, mid = (m) => 440 * 2 ** ((m - 69) / 12), CH = [[41, [57, 60, 64, 67]], [40, [56, 59, 62, 67]], [45, [55, 60, 64, 71]], [43, [58, 62, 65, 69]], [38, [57, 60, 65, 72]], [43, [59, 62, 65, 69]], [36, [55, 59, 64, 71]], [45, [55, 61, 64, 70]]], PEN = [69, 72, 74, 76, 79, 81, 84];
   const lp = N('BiquadFilter', { type: 'lowpass', frequency: 1900 }), dl = N('Delay', { delayTime: s16 * 3 }), fb = N('Gain', { gain: 0.36 }), dg = N('Gain', { gain: 0.3 }); lp.connect(synG); lp.connect(dl); dl.connect(fb).connect(dl); dl.connect(dg).connect(synG);
   const note = (t, f, len, g, type, dst, det = 0) => { const o = N('Oscillator', { type, frequency: f, detune: det }), a = N('Gain'); a.gain.setValueAtTime(0.0001, t); a.gain.linearRampToValueAtTime(g, t + 0.012); a.gain.setTargetAtTime(g * 0.55, t + 0.05, 0.12); a.gain.setTargetAtTime(0.0001, t + len, 0.07); o.connect(a).connect(dst); o.start(t); o.stop(t + len + 0.5); };
@@ -97,4 +116,4 @@ function music() {
   }, 60);
 }
 
-export const _dbg = { S, LP, get mus() { return { menu: TK.menu?.g.gain.value, race: TK.race && [TK.race.g.gain.value, TK.race.el.currentTime, TK.race.el.paused], syn: synG?.gain.value, ctx: ctx?.state }; } };
+export const _dbg = { S, LP, get mus() { return { menu: TK.menu?.g.gain.value, my: ['my_menu', 'my_race'].map((k) => TK[k] && [+TK[k].g.gain.value.toFixed(2), TK[k].el.currentTime, TK[k].el.paused, TK[k].el.playbackRate, +TK[k].wet.gain.value.toFixed(2)]), race: TK.race && [TK.race.g.gain.value, TK.race.el.currentTime, TK.race.el.paused], syn: synG?.gain.value, ctx: ctx?.state }; } };
