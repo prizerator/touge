@@ -67,7 +67,7 @@ function begin(s, list, at) { swap(() => begin2(s, list, at)); }
 function begin2(s, list, at) {
   ui.close(); clearRacers(); loadWorld(s); fx.clear();
   for (const r of track.rails) if (r.broken) { r.broken = false; } if (world.resetRails) world.resetRails(); items.reset(); ui.splat(0);
-  list.forEach((o, i) => { const r = addRacer({ ...o, slot: i, col: COL[i] }); if (o.me) me = r; if (o.remote) r.remote = new Remote(); if (o.isBot) r.bot = new Bot(0.55 + 0.2 * (i % 3), i % 2 ? 1.6 : -1.6, i * 2.1); });
+  list.forEach((o, i) => { const r = addRacer({ ...o, slot: i, col: COL[i] }); if (o.me) me = r; if (o.remote) r.remote = new Remote(); if (o.isBot) r.bot = new Bot(0.55 + 0.2 * (i % 3), i % 2 ? 1.6 : -1.6, i * 2.1); }); items.alone = list.length < 2;
   goAt = at ?? performance.now() + 4300; raceT = 0; finished = shown = paused = false; state = 'race'; camT.init = false; lastCount = 9; ui.hud(true); hintI = 0; if (touch.on) localStorage.tougeGuide = guideN = guideN + 1;
 }
 function startSolo() { solo = true; const l = [{ key: 'me', me: true, name: prof.name, cfg }]; for (let i = 0; i < set.bots; i++) l.push({ key: 'b' + i, isBot: i + 1, name: BOTN[i], cfg: botCfg(i) }); begin(set, l); }
@@ -131,6 +131,7 @@ function tune(raw) {
   if (fx && (h <= 1200 || bench.bad)) { t.fx = true; gfx.low = true; post.setQuality('low'); } else if (h > 760) { gfx.k *= Math.max(0.8, 740 / h); resize(); } else return; bench.trial = t; bench.t = -0.8;
 }
 function lobbyWorld() { swap(() => { const r = net.room; if (!r) return; const nt = r.set.track !== trackId; loadWorld(r.set); if (nt || racers.length !== 1) showroom(); }); }
+let lastGo = 0;
 function onNet(m) {
   if (m.t === 'try') return ui.toast(`Connecting… attempt ${m.n}`, 20000);
   if (m.t === 'err') { ui.toast(m.m); if (!net.room) return; net.leave(); return toMenu(); }
@@ -139,28 +140,30 @@ function onNet(m) {
   if (m.t === 'lost') { ui.toast('The host closed the room or the connection was lost', 5000); if (!solo || state !== 'race') toMenu(); return; }
   if (m.t === 'room') { solo = false; whoCame(m); if (state === 'race') { for (const p of m.players) { const r = racers.find((x) => x.key === p.id + ':0'); if (r && !r.me) { if (p.res) r.fin = p.res; if (p.away !== !!r.away) { r.away = p.away; ui.toast(p.away ? `${p.name} lost connection, waiting` : `${p.name} is back`, 3000); } } } if (shown) results(); } else if (state === 'menu') { const k = m.code + JSON.stringify(m.set); if (k !== wk) { wk = k; lobbyWorld(); } lobby(); } return; }
   if (m.t === 'go') {
-    if (!net.room) return; /* старт общий для всех, даже если ещё открыты итоги прошлой гонки */ const pl = net.room.players, l = m.order.map((id) => pl.find((p) => p.id === id)).filter(Boolean).map((p) => (p.id === net.id ? { key: p.id + ':0', me: true, name: p.name, cfg } : { key: p.id + ':0', remote: true, name: p.name, cfg: p.cfg })), host = net.room.host;
+    if (!net.room || m.at === lastGo) return; lastGo = m.at; /* старт общий для всех, даже если ещё открыты итоги прошлой гонки */ const pl = net.room.players, l = m.order.map((id) => pl.find((p) => p.id === id)).filter(Boolean).map((p) => (p.id === net.id ? { key: p.id + ':0', me: true, name: p.name, cfg } : { key: p.id + ':0', remote: true, name: p.name, cfg: p.cfg })), host = net.room.host;
     for (let i = 0; l.length < 4 && i < m.set.bots; i++) l.push(host === net.id ? { key: `${host}:${i + 1}`, isBot: i + 1, name: BOTN[i], cfg: { ...botCfg(i), type: CARS[i % CARS.length].id } } : { key: `${host}:${i + 1}`, remote: true, isBotR: true, name: BOTN[i], cfg: { ...DEFAULT_CFG, type: CARS[i % CARS.length].id, paint: PAINTS[(i * 5 + 3) % PAINTS.length].id } });
     solo = false; begin(m.set, l, m.at - net.off); return;
   }
   if (m.t === 's') { const r = racers.find((x) => x.key === m.id + ':' + m.d[0]); if (r?.remote) r.remote.push(m.d); return; }
-  if (m.t === 'ev') { if (m.k === 'pick') { items.off[m.a] = 9; return; } if (m.k === 'item') { const from = racers.find((x) => x.key === `${m.id}:${m.a / 10 | 0}`); if (!from) return; const kd = KIND[m.a % 10]; if (kd === 'sushi') { if (from.o) items.roll(from, m.b, m.c); } else if (kd === 'noodle' || kd === 'sticks') { const to = racers.find((x) => x.key === `${m.b / 10 | 0}:${m.b % 10}`); if (to?.o && from.o) { items.throw(from, to, kd); if (to.me) ui.toast(`${from.name} threw ${kd === 'sticks' ? 'chopsticks' : 'noodles'}!`, 1400); } } else items.spill(m.b, m.c, from); return; } if (m.k === 'rail' && track.rails[m.a]) { track.rails[m.a].broken = true; world.breakRail(m.a, m.b, m.c); } if (m.k === 'bfin') { const r = racers.find((x) => x.key === m.id + ':' + m.a); if (r) { r.fin = { time: m.b, score: m.c, falls: 0, best: 0 }; if (shown) results(); } } return; }
+  if (m.t === 'ev') { if (m.k === 'pick') { items.off[m.a] = 9; return; } if (m.k === 'item') { const from = racers.find((x) => x.key === `${m.id}:${m.a / 10 | 0}`); if (!from) return; const kd = KIND[m.a % 10]; if (kd === 'sushi') { if (from.o) items.roll(from, m.b, m.c); } else if (kd === 'noodle' || kd === 'sticks') { const to = racers.find((x) => x.key === `${m.b / 10 | 0}:${m.b % 10}`); if (to?.o && from.o) { items.throw(from, to, kd); if (to.me) ui.toast(`${from.name} threw ${kd === 'sticks' ? 'chopsticks' : 'noodles'}!`, 1400); } } else items.spill(m.b, m.c, from); return; } if (m.k === 'rail' && track.rails[m.a]) { track.rails[m.a].broken = true; world.breakRail(m.a, m.b, m.c); } if (m.k === 'bfin') { const r = racers.find((x) => x.key === m.id + ':' + m.a); if (r) { r.fin = { time: m.b, score: Math.floor(m.c / 1000), clean: m.c % 1000, falls: 0, best: 0 }; if (shown) results(); } } return; }
   if (m.t === 'left' && state === 'race') { for (let i = racers.length - 1; i >= 0; i--) { const r = racers[i]; if (r.remote && r.key.startsWith(m.id + ':')) { ui.toast(`${r.name} left`); r.eng.kill(); r.model.dispose(); r.model.group.removeFromParent(); racers.splice(i, 1); } } if (shown) results(); }
 }
 // --- итоги
-const sumOf = (f) => f.score + Math.max(0, Math.round((track.length / 17 - f.time) * 60)) + (f.clean || 0);
+// победа: главное — очки за занос; место на финише и целая машина дают немного сверху
+const PLACE = [1500, 1000, 500, 0], placeOf = (r) => (r.fin.dnf ? 9 : racers.filter((q) => q !== r && q.fin && !q.fin.dnf && q.fin.time < r.fin.time).length), placePts = (r) => (racers.length < 2 ? 0 : PLACE[placeOf(r)] || 0);
+const sumOf = (r) => r.fin.score + placePts(r) + (r.fin.clean || 0);
 function finish(r, dnf) {
-  if (r.fin) return; r.score.flush(); const s = r.score, c = r.car; r.fin = { time: raceT, score: s.total, clean: dnf ? 0 : Math.round((1 - c.dmgTotal) * 800), best: s.best, falls: c.falls, dnf };
+  if (r.fin) return; r.score.flush(); const s = r.score, c = r.car; r.fin = { time: raceT, score: s.total, clean: dnf ? 0 : Math.round((1 - c.dmgTotal) * 500), best: s.best, falls: c.falls, dnf };
   if (r.me) { finished = true; r.bot = new Bot(0.4, 0, 3); if (!dnf) { ui.pop('GOAL!', 'ゴール'); snd.bank(4); } if (!solo) net.send({ t: 'fin', ...r.fin }); setTimeout(() => { if (state === 'race' && finished && racers.includes(r)) { shown = true; results(); } }, dnf ? 0 : 2200); }
-  else { if (!solo) net.send({ t: 'ev', k: 'bfin', a: r.isBot, b: r.fin.time, c: r.fin.score }); if (shown) results(); }
+  else { if (!solo) net.send({ t: 'ev', k: 'bfin', a: r.isBot, b: r.fin.time, c: r.fin.score * 1000 + r.fin.clean }); if (shown) results(); }
 }
 function results() {
-  const l = racers.map((r) => ({ me: r.me, name: r.name, col: r.col, wait: !r.fin, ...(r.fin || {}), sum: r.fin && !r.fin.dnf ? sumOf(r.fin) : -1 })).sort((a, b) => b.sum - a.sum || a.wait - b.wait), i = l.findIndex((x) => x.me);
+  const l = racers.map((r) => ({ me: r.me, name: r.name, col: r.col, wait: !r.fin, ...(r.fin || {}), place: r.fin ? placePts(r) : 0, sum: r.fin && !r.fin.dnf ? sumOf(r) : -1 })).sort((a, b) => b.sum - a.sum || a.wait - b.wait), i = l.findIndex((x) => x.me);
   ui.hud(false); ui.results(l, { solo, title: me.fin?.dnf ? 'Did not finish' : l.length > 1 ? (l.some((x) => x.wait) ? 'Finished! Waiting for the rest' : i === 0 ? 'You win!' : `Place ${i + 1}`) : 'Downhill clear' }, { again: startSolo, exit: () => { if (solo) toMenu(); else backToRoom(); } });
 }
 function backToRoom() { if (!net.room) return toMenu(); swap(() => { state = 'menu'; clearRacers(); loadWorld(net.room.set); showroom(); lobby(); }); }
 const canRoad = () => state === 'race' && raceT > 0 && !finished && !paused && !(me.car.tumble && me.car.tumble < 0.6);
-function pause() { if (state !== 'race' || shown) return; paused = !paused; if (!paused) return ui.close(); ui.pause(solo, { ...ui.volActs, gfx: setGfx, names: () => setNames(), resume: () => { paused = false; ui.close(); }, road: () => { paused = false; ui.close(); if (canRoad()) me.car.respawn(); }, again: startSolo, exit: () => { paused = false; ui.close(); if (finished) return; if (solo) toMenu(); else { finish(me, true); } } }); }
+function pause() { if (state !== 'race' || shown) return; paused = !paused; for (const k of 'lrbhv') touch[k] = 0; if (!paused) return ui.close(); ui.pause(solo, { ...ui.volActs, gfx: setGfx, names: () => setNames(), resume: () => { paused = false; ui.close(); }, road: () => { paused = false; ui.close(); if (canRoad()) me.car.respawn(); }, again: startSolo, exit: () => { paused = false; ui.close(); if (finished) return; if (solo) toMenu(); else { finish(me, true); } } }); }
 
 // --- ввод
 const K = {}, G = { steer: 0, thr: 0, brk: 0, hb: false, rev: false }; let padPrev = 0;
@@ -192,7 +195,7 @@ function useItem(r) {
 }
 const near01 = (r) => { const d = Math.hypot(r.o.x - me.o.x, r.o.z - me.o.z); return Math.max(0, 1 - d / 55) ** 2; };
 const itemCb = {
-  pick(r, i) { r.item = rollItem(r); r.itemT = 2 + Math.random() * 5; if (!solo) net.send({ t: 'ev', k: 'pick', a: i }); if (r.me) { snd.pick(); ui.item2(r.item, ITEMS[r.item]); } },
+  pick(r, i) { r.item = items.kindOf(i); r.itemT = 2 + Math.random() * 5; if (!solo) net.send({ t: 'ev', k: 'pick', a: i }); if (r.me) { snd.pick(); ui.item2(r.item, ITEMS[r.item]); } },
   knock(r, big, v) { if (!r.car) return; const c = r.car, k = big === 1 ? 0.84 : big === 2 ? 1 : 0.985; c.vx *= k; c.vz *= k; if (big) { c.events.push({ k: 'hit', v: Math.min(8, 3.5 + v * 0.12) }); c.hitT = 1; } if (r.me && !big) { snd.cone(); shake = Math.min(0.6, shake + 0.12); } },
   splat(to, from) { if (!to.o) return; const g = to.me ? 1 : near01(to) * 0.7; snd.splat(g); fx.sparks(to.o.x, to.o.y + 1.2, to.o.z, to.o.vx, to.o.vz, 10); if (to.me) { if (!finished) { ui.splat(1); ui.pop('SPLAT!', 'ベチャッ', 'bad'); } to.car.slick = 0.35; } else if (to.car) to.car.slick = 0.9; if (from?.me) ui.pop('DIRECT HIT!', '命中'); },
   stab(to, from) { if (!to.o) return; const g = to.me ? 1 : near01(to); if (g > 0.05) snd.stab(); fx.sparks(to.o.x, to.o.y + 0.4, to.o.z, to.o.vx, to.o.vz, 16); if (to.car && !to.car.tumble) { to.car.flat = 4; to.car.spinT = 0.95; to.car.spinD = Math.random() < 0.5 ? 1 : -1; } if (to.me && !finished) { shake = Math.min(1, shake + 0.5); ui.pop('FLAT TIRES!', 'パンク', 'bad'); } if (from?.me) ui.pop('DIRECT HIT!', '命中'); },
@@ -267,8 +270,10 @@ function tags(dt) {
 // --- кадр
 let last0 = 0;
 const st = { speed: 0, steer: 0, wheelSpin: 0, slip: 0, brake: false, roll: 0, pitch: 0, night: 0 }, up = new THREE.Vector3(), hudO = { list: [] }; let last = performance.now(), fps = 60;
+// браузер перестал присылать кадры видимой вкладке — толкаем игру сами, чтобы гонка не застыла
+let raf = 0, beat = 0; setInterval(() => { if (!document.hidden && beat && performance.now() - beat > 1200) frame(performance.now()); }, 300);
 function frame(now) {
-  requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now; let dt = Math.min(raw, 0.05); if (!world || !me) return; const live = state === 'race' && !(paused && solo); if (musState !== (state === 'race')) { musState = state === 'race'; menuMusic(!musState); }
+  cancelAnimationFrame(raf); raf = requestAnimationFrame(frame); beat = performance.now(); const raw = (now - last) / 1000; last = now; let dt = Math.min(raw, 0.05); if (!world || !me) return; const live = state === 'race' && !(paused && solo); if (musState !== (state === 'race')) { musState = state === 'race'; menuMusic(!musState); }
   input();
   if (state === 'race') {
     if (solo) goAt += (paused ? raw : Math.max(0, raw - 0.1)) * 1000; raceT = (now - goAt) / 1000; const n = Math.ceil(-raceT);
@@ -305,6 +310,6 @@ function frame(now) {
   // если медленно — снижаем чёткость, а не плавность
   if (raw < 0.2) fps += (1 / Math.max(raw, 0.001) - fps) * 0.03; if (now > 5000) tune(raw);
 }
-window.__g = { ui, audio: audioDbg, orb, get me() { return me; }, get track() { return track; }, get racers() { return racers; }, get fps() { return fps; }, get raceT() { return raceT; }, renderer, net, get gfx() { return { ...gfx, quality, fx: !post?.low, bad: bench.bad, f: bench.f, info: gfxInfo() }; }, get pr() { return pr; }, get finished() { return finished; }, K, useItem, get mus() { return audioDbg.mus; }, get items() { return items; }, auto() { me.bot = new Bot(1, 0, 1); }, get world() { return world; } };
+window.__g = { ui, get state() { return state; }, audio: audioDbg, orb, get me() { return me; }, get track() { return track; }, get racers() { return racers; }, get fps() { return fps; }, get raceT() { return raceT; }, renderer, net, get gfx() { return { ...gfx, quality, fx: !post?.low, bad: bench.bad, f: bench.f, info: gfxInfo() }; }, get pr() { return pr; }, get finished() { return finished; }, K, useItem, get mus() { return audioDbg.mus; }, get items() { return items; }, auto() { me.bot = new Bot(1, 0, 1); }, get world() { return world; } };
 ui.names = names; ui.gmode = gfx.mode; loadWorld(set); showroom(); menuMain(); requestAnimationFrame(frame); document.fonts?.load('20px Dela');
-if (Q.get('room')) { codeIn = Q.get('room').toUpperCase(); history.replaceState(null, '', location.pathname); joinRoom(codeIn); } else if (Q.has('go')) startSolo();
+if (Q.get('room')) { codeIn = Q.get('room').toUpperCase(); history.replaceState(null, '', location.pathname); joinRoom(codeIn); } else if (sessionStorage.tougeRoom) { codeIn = sessionStorage.tougeRoom; net.stay(''); joinRoom(codeIn); } else if (Q.has('go')) startSolo();
