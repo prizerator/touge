@@ -62,7 +62,9 @@ const snapPrev = (r) => { const c = r.car; Object.assign(r.prev, { x: c.x, y: c.
 function clearRacers() { for (const r of racers) { r.eng.kill(); if (r.model) r.model.dispose(); if (r.model?.group.parent) r.model.group.removeFromParent(); } racers.length = 0; me = null; }
 function botCfg(i) { const R = Math.random, p = (a) => a[R() * a.length | 0].id, c = { ...DEFAULT_CFG, type: CARS[(i + 1 + (R() * 3 | 0)) % CARS.length].id, paint: p(PAINTS), accent: p(PAINTS) }; for (const o of OPTIONS) c[o.key] = p(o.values); return c; }
 
-function showroom() { clearRacers(); me = addRacer({ key: 'me', me: true, name: prof.name, cfg, slot: 0, col: COL[0] }); const p = track.pts[30], c = me.car; c.place(30, 1); c.yaw = p.th - 0.5; for (let i = 0; i < 90; i++) c.step(1 / 120, { steer: 0, thr: 0, brk: 0, hb: true }); c.events.length = 0; c.wheel = 0; c.delta = 0; snapPrev(me); fx.clear(); ui.hud(false); headlight.intensity = 0; }
+// где стоит машина в меню: на каждой трассе своё место; yaw — поворот машины к дороге, cam — откуда смотрим
+const SPOTS = { sakura: { i: 30, lat: 1, yaw: -0.5, cam: -0.5 }, momiji: { i: 850, lat: 0.6, yaw: 0.75, cam: -0.42 }, yuki: { i: 900, lat: 0.8, yaw: 2.5, cam: -0.5 } }; let spot = SPOTS.sakura;
+function showroom() { clearRacers(); me = addRacer({ key: 'me', me: true, name: prof.name, cfg, slot: 0, col: COL[0] }); const sp = spot = SPOTS[trackId] || SPOTS.sakura, p = track.pts[sp.i], c = me.car; c.place(sp.i, sp.lat); c.yaw = p.th + sp.yaw; for (let i = 0; i < 90; i++) c.step(1 / 120, { steer: 0, thr: 0, brk: 0, hb: true }); c.events.length = 0; c.wheel = 0; c.delta = 0; snapPrev(me); fx.clear(); ui.hud(false); headlight.intensity = 0; }
 function begin(s, list, at) { swap(() => begin2(s, list, at)); }
 function begin2(s, list, at) {
   ui.close(); clearRacers(); loadWorld(s); fx.clear();
@@ -120,7 +122,7 @@ function setGfx(mode) { gfx = { mode, scr: SCR, k: 1 }; saveGfx(); bench.bad = 0
 const gfxInfo = () => `${/SwiftShader|Basic Render/i.test(gpu) ? 'No graphics card in use! Turn on graphics acceleration in the browser settings. ' : ''}${gpu.replace(/^ANGLE \([^,]*, */, '').replace(/ \(0x.*| Direct3D.*|, *D3D.*/g, '').slice(0, 60)} · ${renderer.domElement.width}×${renderer.domElement.height} · ${Math.round(bench.f || fps)} fps`;
 // друзьям в комнате видно, где игрок: в комнате, в гараже, в гонке, смотрит итоги
 setInterval(() => { if (!net.room) return; const w = state === 'garage' ? 'garage' : state === 'race' ? (finished ? 'results' : 'race') : 'room', p = net.room.players.find((x) => x.id === net.id); if (p && p.where !== w) net.send({ t: 'where', w }); }, 400);
-setInterval(() => { ui.gfxInfo(gfxInfo); ui.trk(); }, 1000);
+setInterval(() => { ui.gfxInfo(gfxInfo); ui.trk(); }, 500);
 // подбор на ходу: снизили что-то — смотрим, стало ли быстрее; не помогло (монитор 30 Гц, слабый процессор) — возвращаем чёткость
 const bench = { t: -4, n: 0, f: 0, bad: 0, trial: null, st: '' };
 function tune(raw) {
@@ -233,7 +235,7 @@ function camera(dt, o, t) {
   if (state !== 'race') {
     const gar = state === 'garage', wide = innerWidth > 820; cam.fov = 46;
     if (gar) { if (orb.auto) orb.yaw += dt * 0.25; else if (!orb.drag) { orb.yaw += orb.vy; orb.vy *= 1 - Math.min(1, dt * 4); } const R = orb.dist * Math.cos(orb.pitch); cam.position.set(o.x + Math.sin(orb.yaw) * R, o.y + 0.65 + Math.sin(orb.pitch) * orb.dist, o.z + Math.cos(orb.yaw) * R); cam.position.y = Math.max(cam.position.y, track.heightAt(cam.position.x, cam.position.z) + 0.25); }
-    else { const a = Math.sin(t * 0.12) * 0.22 - 0.5; cam.position.set(o.x + Math.sin(a) * 8.2, o.y + 1.9, o.z + Math.cos(a) * 8.2); }
+    else { const a = Math.sin(t * 0.12) * 0.22 + spot.cam - track.pts[spot.i].th; cam.position.set(o.x + Math.sin(a) * 8.2, o.y + 1.9, o.z + Math.cos(a) * 8.2); }
     cam.lookAt(o.x, o.y + 0.75, o.z); if (wide) cam.setViewOffset(innerWidth, innerHeight, innerWidth * (gar ? 0.17 : 0.02), 0, innerWidth, innerHeight); else cam.setViewOffset(innerWidth, innerHeight, 0, innerHeight * 0.18, innerWidth, innerHeight); cam.updateProjectionMatrix(); return;
   }
   if (cam.view?.enabled) cam.clearViewOffset(); const v = Math.hypot(o.vx, o.vz), C = camT;
@@ -310,6 +312,6 @@ function frame(now) {
   // если медленно — снижаем чёткость, а не плавность
   if (raw < 0.2) fps += (1 / Math.max(raw, 0.001) - fps) * 0.03; if (now > 5000) tune(raw);
 }
-window.__g = { ui, get state() { return state; }, audio: audioDbg, orb, get me() { return me; }, get track() { return track; }, get racers() { return racers; }, get fps() { return fps; }, get raceT() { return raceT; }, renderer, net, get gfx() { return { ...gfx, quality, fx: !post?.low, bad: bench.bad, f: bench.f, info: gfxInfo() }; }, get pr() { return pr; }, get finished() { return finished; }, K, useItem, get mus() { return audioDbg.mus; }, get items() { return items; }, auto() { me.bot = new Bot(1, 0, 1); }, get world() { return world; } };
+window.__g = { ui, show(i, lat, yaw, cam) { SPOTS[trackId] = { i, lat, yaw, cam }; showroom(); }, get state() { return state; }, audio: audioDbg, orb, get me() { return me; }, get track() { return track; }, get racers() { return racers; }, get fps() { return fps; }, get raceT() { return raceT; }, renderer, net, get gfx() { return { ...gfx, quality, fx: !post?.low, bad: bench.bad, f: bench.f, info: gfxInfo() }; }, get pr() { return pr; }, get finished() { return finished; }, K, useItem, get mus() { return audioDbg.mus; }, get items() { return items; }, auto() { me.bot = new Bot(1, 0, 1); }, get world() { return world; } };
 ui.names = names; ui.gmode = gfx.mode; loadWorld(set); showroom(); menuMain(); requestAnimationFrame(frame); document.fonts?.load('20px Dela');
 if (Q.get('room')) { codeIn = Q.get('room').toUpperCase(); history.replaceState(null, '', location.pathname); joinRoom(codeIn); } else if (sessionStorage.tougeRoom) { codeIn = sessionStorage.tougeRoom; net.stay(''); joinRoom(codeIn); } else if (Q.has('go')) startSolo();
