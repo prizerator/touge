@@ -14,9 +14,14 @@ const Q = new URLSearchParams(location.search), DT = 1 / 120, lerp = (a, b, t) =
 const renderer = new THREE.WebGLRenderer({ canvas: document.getElementById('c'), antialias: true, powerPreference: 'high-performance' });
 renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; renderer.outputColorSpace = THREE.SRGBColorSpace;
 const gpu = (() => { const g = renderer.getContext(), e = g.getExtension('WEBGL_debug_renderer_info'); return e ? String(g.getParameter(e.UNMASKED_RENDERER_WEBGL)) : ''; })();
-let quality = Q.get('q') || (touch.on || /Intel|UHD|Iris|SwiftShader|Mali|Adreno/i.test(gpu) && !/Arc/i.test(gpu) ? 'low' : 'high'), pr = Math.min(devicePixelRatio, quality === 'low' ? 1.2 : 1.75);
+// графика: auto подбирает сама и запоминает для этого экрана; smooth — легче; sharp — всё на максимум, ничего не снижает
+const WEAK = touch.on || (/Intel|UHD|Iris|SwiftShader|Basic Render|Mali|Adreno|Radeon\(TM\) (Graphics|Vega)|Radeon Graphics|Vega \d|GeForce (GT |MX|9\d\dM|8\d\dM)/i.test(gpu) && !/Arc\(TM\) [AB]\d/i.test(gpu)), STRONG = !WEAK && /RTX|RX (6[6-9]|7|9)\d|Apple M\d/i.test(gpu), SCR = screen.width + 'x' + screen.height;
+let gfx = { mode: 'auto' }; try { gfx = { ...gfx, ...JSON.parse(localStorage.tougeGfx || '{}') }; } catch {} if (gfx.scr !== SCR) gfx = { mode: gfx.mode, scr: SCR }; gfx.k ||= 1;
+const saveGfx = () => { localStorage.tougeGfx = JSON.stringify(gfx); }, wantQ = () => Q.get('q') || (gfx.mode === 'sharp' ? 'high' : gfx.mode === 'smooth' || WEAK || gfx.low ? 'low' : 'high');
+let quality = wantQ(), pr = 1;
+const pickPr = () => { const sharp = gfx.mode === 'sharp', px = sharp || STRONG && gfx.mode === 'auto' ? 8.4e6 : gfx.mode === 'smooth' || WEAK ? 2.1e6 : 3.8e6; return Math.min(devicePixelRatio, sharp ? 2 : touch.on ? 1.2 : 1.75, Math.sqrt(px / Math.max(1, innerWidth * innerHeight))) * (sharp ? 1 : gfx.k); };
 const cam = new THREE.PerspectiveCamera(65, 1, 0.25, 12000); cam.rotation.order = 'YXZ';
-function resize() { renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); post?.setSize(innerWidth, innerHeight, pr); } addEventListener('resize', resize); let post = null; resize();
+function resize() { pr = pickPr(); renderer.setPixelRatio(pr); renderer.setSize(innerWidth, innerHeight, false); cam.aspect = innerWidth / innerHeight; cam.updateProjectionMatrix(); post?.setSize(innerWidth, innerHeight, pr); } addEventListener('resize', resize); let post = null; resize();
 
 // --- сохранения
 const store = (k, d) => { try { return { ...d, ...JSON.parse(localStorage[k] || '{}') }; } catch { return { ...d }; } };
@@ -49,7 +54,7 @@ let me = null, state = 'menu', goAt = 0, raceT = 0, solo = true, paused = false,
 const net = new Net(onNet), P0 = [[12, -2.3], [12, 2.3], [8, -2.3], [8, 2.3]], BOTN = ['Kenji', 'Midori', 'Ryu', 'Hana'];
 const WET = { clear: 0, rain: 0.75, storm: 1, fog: 0.2, snow: 0.85 };
 function addRacer(o) {
-  const c = { score: new Score(), sk: {}, prev: {}, fin: null, eng: new Engine(!!o.me), vis: {}, ...o }; c.model = createCar(c.cfg, { groundAt: (x, z) => track.heightAt(x, z) }); scene.add(c.model.group); c.model.group.rotation.order = 'YXZ';
+  const c = { score: new Score(), sk: {}, prev: {}, fin: null, eng: new Engine(!!o.me), vis: {}, ...o }; let gh = -1; c.model = createCar(c.cfg, { groundAt: (x, z) => { const q = track.project(x, z, gh < track.n ? gh : -1); gh = q.i; return track.seenAt(x, z, q); } }); scene.add(c.model.group); c.model.group.rotation.order = 'YXZ';
   if (o.slot !== undefined && !o.remote) { c.car = new Car(track, spec(c.cfg).stats); c.car.setSetup(c.cfg); c.car.wet = WET[cur.weather] ?? 0; c.car.place(P0[o.slot][0], P0[o.slot][1]); snapPrev(c); }
   racers.push(c); return c;
 }
@@ -71,7 +76,7 @@ const setActs = (done) => ({ track: (v) => done({ track: v }), time: (v) => done
 function applySet(ch) { Object.assign(set, ch); save(); swap(() => { const nt = set.track !== trackId; loadWorld(set); if (nt) showroom(); }); }
 let codeIn = '';
 function menuMain() {
-  ui.main({ name: prof.name, set, code: codeIn }, { ...ui.volActs, name: (v) => { v = v.trim(); if (v) { prof.name = v; save(); } }, code: (v) => { codeIn = v; }, solo: startSolo, host: () => joinRoom(''), join: () => (codeIn.trim().length === 6 ? joinRoom(codeIn.trim().toUpperCase()) : ui.toast('Type the 6 letter code')), garage: () => garage(menuMain), ...setActs((c) => { applySet(c); menuMain(); }) });
+  ui.main({ name: prof.name, set, code: codeIn }, { ...ui.volActs, gfx: setGfx, name: (v) => { v = v.trim(); if (v) { prof.name = v; save(); } }, code: (v) => { codeIn = v; }, solo: startSolo, host: () => joinRoom(''), join: () => (codeIn.trim().length === 6 ? joinRoom(codeIn.trim().toUpperCase()) : ui.toast('Type the 6 letter code')), garage: () => garage(menuMain), ...setActs((c) => { applySet(c); menuMain(); }) });
 }
 const LIM = [{ id: 'stock', name: 'Factory', hint: 'every car has its own' }, { id: 'street', name: 'Street', hint: 'steady pops' }, { id: 'antilag', name: 'Anti-lag', hint: 'random loud bangs' }, { id: 'crackle', name: 'Crackle', hint: 'soft, lazy pops' }, { id: 'rally', name: 'Rally', hint: 'slow, huge hops' }, { id: 'rotary', name: 'Rotary', hint: 'sharp uneven brap' }, { id: 'v8', name: 'Big V8', hint: 'deep and heavy' }];
 const SETUP = [
@@ -82,13 +87,12 @@ const SETUP = [
   { key: 'gearbox', label: 'Gearbox', tip: 'Fast start or high top speed', values: [{ id: 'mid', name: 'Middle', hint: 'all round' }, { id: 'torque', name: 'Short', hint: 'quick launch' }, { id: 'top', name: 'Long', hint: 'higher top speed' }] }];
 let gBang = 0, tab = 'cars'; const orb = { yaw: 2.5, pitch: 0.2, dist: 6.6, vy: 0, auto: true, drag: false };
 // камера сама поворачивается к той детали, которую меняешь
-const VIEW = { wing: [2.6, 0.32], kit: [0.75, 0.1], wheel: [1.45, 0.08], rim: [1.45, 0.08], lights: [0.35, 0.12], neon: [1.1, 0.16], neonfx: [1.1, 0.16], flame: [2.8, 0.12], limiter: [2.8, 0.12], livery: [1.35, 0.2], accent: [0.8, 0.25] };
 let demoN = 0;
 function demo(id) { const L = { street: [7, 110], antilag: [7, 190], crackle: [6, 200], rally: [5, 250], rotary: [9, 125], v8: [7, 143] }, x = limiterOf({ limiter: id, type: cfg.type }), n = ++demoN; for (let i = 0, t = 0; i < L[x][0]; i++, t += L[x][1] * (1 + (Math.random() - 0.5) * LIMITERS[x][1])) setTimeout(() => { if (state !== 'garage' || n !== demoN) return; snd.bang(x, 1, Math.random()); gBang = performance.now(); me.car.hopV += 0.7; }, t); }
 function garage(back) {
-  state = 'garage'; orb.auto = true; const draw = () => ui.garage({ cfg, tab, setup: SETUP, cars: CARS, car: spec(cfg), paints: PAINTS, options: OPTIONS }, { tab: (v) => { tab = v; draw(); }, pick: (v) => { cfg.type = v; re(); if ((cfg.limiter || 'stock') === 'stock') demo('stock'); }, opt: (v) => { const [k, x] = v.split(':'); cfg[k] = x; if (k === 'limiter') demo(x); if (VIEW[k]) { orb.auto = false; orb.vy = 0; orb.to = VIEW[k]; } re(); }, back: () => { state = 'menu'; net.send({ t: 'me', name: prof.name, cfg }); back(); } }), re = () => { save(); me.model.setConfig(cfg); draw(); }; draw();
+  state = 'garage'; orb.auto = !orb.held; orb.vy = 0; const draw = () => ui.garage({ cfg, tab, setup: SETUP, cars: CARS, car: spec(cfg), paints: PAINTS, options: OPTIONS }, { tab: (v) => { tab = v; draw(); }, pick: (v) => { cfg.type = v; re(); if ((cfg.limiter || 'stock') === 'stock') demo('stock'); }, opt: (v) => { const [k, x] = v.split(':'); cfg[k] = x; if (k === 'limiter') demo(x); re(); }, back: () => { state = 'menu'; net.send({ t: 'me', name: prof.name, cfg }); back(); } }), re = () => { save(); me.model.setConfig(cfg); draw(); }; draw();
 }
-addEventListener('pointerdown', (e) => { if (state === 'garage' && !e.target.closest('button,.card,input')) { orb.drag = true; orb.auto = false; orb.vy = 0; orb.to = null; } });
+addEventListener('pointerdown', (e) => { if (state === 'garage' && !e.target.closest('button,.card,input')) { orb.drag = orb.held = true; orb.auto = false; orb.vy = 0; } });
 addEventListener('pointermove', (e) => { if (!orb.drag) return; orb.vy = -e.movementX * 0.0075; orb.yaw += orb.vy; orb.pitch = clamp(orb.pitch + e.movementY * 0.005, 0.03, 1.1); });
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { orb.drag = false; });
 addEventListener('wheel', (e) => { if (state === 'garage' && !e.target.closest('.card')) orb.dist = clamp(orb.dist * (1 + Math.sign(e.deltaY) * 0.08), 4.4, 10); }, { passive: true });
@@ -109,7 +113,20 @@ function whoCame(m) {
 }
 function lobby() {
   const r = net.room; if (!r) return menuMain(); state = 'menu';
-  ui.lobby(r, net.id, { ...ui.volActs, name: rename, copy: copyLink, start: () => net.send({ t: 'start' }), garage: () => garage(lobby), exit: () => { net.leave(); toMenu(); }, ...setActs((c) => net.send({ t: 'set', set: { ...r.set, ...c } })) }, prof.name);
+  ui.lobby(r, net.id, { ...ui.volActs, gfx: setGfx, name: rename, copy: copyLink, start: () => net.send({ t: 'start' }), garage: () => garage(lobby), exit: () => { net.leave(); toMenu(); }, ...setActs((c) => net.send({ t: 'set', set: { ...r.set, ...c } })) }, prof.name);
+}
+// меню графики; подробность мира меняется только с новой загрузкой, в комнате не перезагружаемся, чтобы не выкинуть игрока
+function setGfx(mode) { gfx = { mode, scr: SCR, k: 1 }; saveGfx(); bench.bad = 0; bench.trial = null; bench.t = -1.5; bench.n = 0; const q = wantQ(); post?.setQuality(q); resize(); ui.gfxSync(gfx.mode); if (q !== quality && state === 'menu' && !net.room) { ui.toast('Loading…', 3000); setTimeout(() => location.reload(), 250); } }
+const gfxInfo = () => `${/SwiftShader|Basic Render/i.test(gpu) ? 'No graphics card in use! Turn on graphics acceleration in the browser settings. ' : ''}${gpu.replace(/^ANGLE \([^,]*, */, '').replace(/ \(0x.*| Direct3D.*|, *D3D.*/g, '').slice(0, 60)} · ${renderer.domElement.width}×${renderer.domElement.height} · ${Math.round(bench.f || fps)} fps`;
+setInterval(() => ui.gfxInfo(gfxInfo), 1000);
+// подбор на ходу: снизили что-то — смотрим, стало ли быстрее; не помогло (монитор 30 Гц, слабый процессор) — возвращаем чёткость
+const bench = { t: -4, n: 0, f: 0, bad: 0, trial: null, st: '' };
+function tune(raw) {
+  if (document.hidden || raw > 0.4) { bench.t = -1; bench.n = 0; return; } if (bench.st !== state) { bench.st = state; bench.t = -1.5; bench.n = 0; bench.trial = null; }
+  bench.t += raw; if (bench.t <= 0) return; bench.n++; if (bench.t < 2.5) return; const f = bench.f = bench.n / bench.t; bench.t = 0; bench.n = 0; if (gfx.mode === 'sharp' || Q.has('q')) return;
+  const T = bench.trial; if (T) { bench.trial = null; if (f < T.f * 1.08) { gfx.k = T.k; if (T.fx) { gfx.low = false; post?.setQuality('high'); } resize(); bench.bad++; if (bench.bad > 1) gfx.done = 1; } saveGfx(); bench.t = -0.6; return; }
+  if (f > 50 || bench.bad > 1 || gfx.done) return; const fx = post && !post.low, h = pr * innerHeight, t = { f, k: gfx.k, fx: false };
+  if (fx && (h <= 1200 || bench.bad)) { t.fx = true; gfx.low = true; post.setQuality('low'); } else if (h > 760) { gfx.k *= Math.max(0.8, 740 / h); resize(); } else return; bench.trial = t; bench.t = -0.8;
 }
 function lobbyWorld() { swap(() => { const r = net.room; if (!r) return; const nt = r.set.track !== trackId; loadWorld(r.set); if (nt || racers.length !== 1) showroom(); }); }
 function onNet(m) {
@@ -139,7 +156,7 @@ function results() {
 }
 function backToRoom() { if (!net.room) return toMenu(); swap(() => { state = 'menu'; clearRacers(); loadWorld(net.room.set); showroom(); lobby(); }); }
 const canRoad = () => state === 'race' && raceT > 0 && !finished && !paused && !(me.car.tumble && me.car.tumble < 0.6);
-function pause() { if (state !== 'race' || shown) return; paused = !paused; if (!paused) return ui.close(); ui.pause(solo, { ...ui.volActs, resume: () => { paused = false; ui.close(); }, road: () => { paused = false; ui.close(); if (canRoad()) me.car.respawn(); }, again: startSolo, exit: () => { paused = false; ui.close(); if (finished) return; if (solo) toMenu(); else { finish(me, true); } } }); }
+function pause() { if (state !== 'race' || shown) return; paused = !paused; if (!paused) return ui.close(); ui.pause(solo, { ...ui.volActs, gfx: setGfx, resume: () => { paused = false; ui.close(); }, road: () => { paused = false; ui.close(); if (canRoad()) me.car.respawn(); }, again: startSolo, exit: () => { paused = false; ui.close(); if (finished) return; if (solo) toMenu(); else { finish(me, true); } } }); }
 
 // --- ввод
 const K = {}, G = { steer: 0, thr: 0, brk: 0, hb: false, rev: false }; let padPrev = 0;
@@ -203,7 +220,7 @@ const camT = { init: false, x: 0, y: 0, z: 0, yaw: 0, fov: 65, look: new THREE.V
 function camera(dt, o, t) {
   if (state !== 'race') {
     const gar = state === 'garage', wide = innerWidth > 820; cam.fov = 46;
-    if (gar) { if (orb.to) { const k = Math.min(1, dt * 4), w = Math.PI - o.yaw + orb.to[0]; orb.yaw += angd(orb.yaw, w) * k; orb.pitch += (orb.to[1] - orb.pitch) * k; } else if (orb.auto) orb.yaw += dt * 0.25; else if (!orb.drag) { orb.yaw += orb.vy; orb.vy *= 1 - Math.min(1, dt * 4); } const R = orb.dist * Math.cos(orb.pitch); cam.position.set(o.x + Math.sin(orb.yaw) * R, o.y + 0.65 + Math.sin(orb.pitch) * orb.dist, o.z + Math.cos(orb.yaw) * R); cam.position.y = Math.max(cam.position.y, track.heightAt(cam.position.x, cam.position.z) + 0.25); }
+    if (gar) { if (orb.auto) orb.yaw += dt * 0.25; else if (!orb.drag) { orb.yaw += orb.vy; orb.vy *= 1 - Math.min(1, dt * 4); } const R = orb.dist * Math.cos(orb.pitch); cam.position.set(o.x + Math.sin(orb.yaw) * R, o.y + 0.65 + Math.sin(orb.pitch) * orb.dist, o.z + Math.cos(orb.yaw) * R); cam.position.y = Math.max(cam.position.y, track.heightAt(cam.position.x, cam.position.z) + 0.25); }
     else { const a = Math.sin(t * 0.12) * 0.22 - 0.5; cam.position.set(o.x + Math.sin(a) * 8.2, o.y + 1.9, o.z + Math.cos(a) * 8.2); }
     cam.lookAt(o.x, o.y + 0.75, o.z); if (wide) cam.setViewOffset(innerWidth, innerHeight, innerWidth * (gar ? 0.17 : 0.02), 0, innerWidth, innerHeight); else cam.setViewOffset(innerWidth, innerHeight, 0, innerHeight * 0.18, innerWidth, innerHeight); cam.updateProjectionMatrix(); return;
   }
@@ -230,7 +247,7 @@ function hints(dt) {
 }
 // --- кадр
 let last0 = 0;
-const st = { speed: 0, steer: 0, wheelSpin: 0, slip: 0, brake: false, roll: 0, pitch: 0, night: 0 }, up = new THREE.Vector3(), hudO = { list: [] }; let last = performance.now(), slowF = 0, fps = 60;
+const st = { speed: 0, steer: 0, wheelSpin: 0, slip: 0, brake: false, roll: 0, pitch: 0, night: 0 }, up = new THREE.Vector3(), hudO = { list: [] }; let last = performance.now(), fps = 60;
 function frame(now) {
   requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now; let dt = Math.min(raw, 0.05); if (!world || !me) return; const live = state === 'race' && !(paused && solo); if (musState !== (state === 'race')) { musState = state === 'race'; menuMusic(!musState); }
   input();
@@ -266,8 +283,8 @@ function frame(now) {
   if (post) post.render(scene, cam, dt); else renderer.render(scene, cam); last0 = 1;
   if (snapReq) { const f = snapReq; snapReq = null; ui.freeze(renderer.domElement); wipeIn = 3; requestAnimationFrame(() => setTimeout(() => { f(); last = performance.now(); }, 0)); } else if (wipeIn > 0 && --wipeIn === 0) ui.wipe();
   // если медленно — снижаем чёткость, а не плавность
-  if (raw < 0.2) fps += (1 / Math.max(raw, 0.001) - fps) * 0.03; if (document.visibilityState === 'visible' && fps < 46 && now > 6000) slowF += raw; else slowF = 0; if (slowF > 2.5 && pr > 0.75) { pr = Math.max(0.75, pr * 0.85); slowF = 0; fps = 60; resize(); }
+  if (raw < 0.2) fps += (1 / Math.max(raw, 0.001) - fps) * 0.03; if (now > 5000) tune(raw);
 }
-window.__g = { orb, get me() { return me; }, get track() { return track; }, get racers() { return racers; }, get fps() { return fps; }, get raceT() { return raceT; }, renderer, net, get pr() { return pr; }, get finished() { return finished; }, K, useItem, get mus() { return audioDbg.mus; }, get items() { return items; }, auto() { me.bot = new Bot(1, 0, 1); }, get world() { return world; } };
-loadWorld(set); showroom(); menuMain(); requestAnimationFrame(frame); document.fonts?.load('20px Dela');
+window.__g = { orb, get me() { return me; }, get track() { return track; }, get racers() { return racers; }, get fps() { return fps; }, get raceT() { return raceT; }, renderer, net, get gfx() { return { ...gfx, quality, fx: !post?.low, bad: bench.bad, f: bench.f, info: gfxInfo() }; }, get pr() { return pr; }, get finished() { return finished; }, K, useItem, get mus() { return audioDbg.mus; }, get items() { return items; }, auto() { me.bot = new Bot(1, 0, 1); }, get world() { return world; } };
+ui.gmode = gfx.mode; loadWorld(set); showroom(); menuMain(); requestAnimationFrame(frame); document.fonts?.load('20px Dela');
 if (Q.get('room')) { codeIn = Q.get('room').toUpperCase(); history.replaceState(null, '', location.pathname); joinRoom(codeIn); } else if (Q.has('go')) startSolo();

@@ -10,19 +10,19 @@ export function buildRoad(ctx, group, track, A, bu, litter) {
   const P = track.pts, n = track.n, pos = [], nor = [], uv = [], at = [], I = [];
   const sk = new Float32Array(n), slow = new Float32Array(n);
   for (let i = 0; i < n; i++) { let m = 0, q = 0; for (let j = -14; j <= 10; j++) { const p = P[i + j]; if (p) m = Math.max(m, Math.abs(p.k) * (1 - Math.abs(j) / 16)); } for (let j = 12; j < 34; j++) { const p = P[i + j]; if (p && Math.abs(p.k) > 0.026) q = 1; } sk[i] = clamp(m * 34); slow[i] = q && Math.abs(P[i].k) < 0.012 ? 1 : 0; }
-  const lats = (hw) => [-hw - 4.6, -hw - 2.8, -hw - 1.3, -hw, -hw / 2, 0, hw / 2, hw, hw + 1.3, hw + 2.8, hw + 4.6];
-  const W = 11, lm = [];
+  const lats = (hw) => [-hw - 4.6, -hw - 4, -hw - 3.3, -hw - 2.6, -hw - 1.9, -hw - 1.2, -hw, -hw / 2, 0, hw / 2, hw, hw + 1.2, hw + 1.9, hw + 2.6, hw + 3.3, hw + 4, hw + 4.6];
+  const W = 17, lm = [];
   for (let i = 0; i < n; i++) {
     const p = P[i], L = lats(p.hw), g = p.grade, nl = Math.hypot(1, g);
     for (let c = 0; c < W; c++) {
       const l = L[c], x = p.x + p.rx * l, z = p.z + p.rz * l, over = Math.abs(l) - p.hw; let y = p.y;
-      if (over > 1.31) { const t = sstep(1.2, 4, over); y = p.y * (1 - t) + A.ht(x, z) * t - (over > 4 ? 0.12 : 0); }
+      if (over > 1.31) { const t = sstep(1.2, 4, over); y = p.y * (1 - t) + A.ht(x, z) * t - (over > 4.1 ? 0.12 : 0); }
       pos.push(x, y, z); nor.push(p.fx * g / nl, 1 / nl, p.fz * g / nl); uv.push(l, p.s); at.push(p.hw, sk[i] * Math.sign(p.k || 1), slow[i]); lm.push(ctx.field.at(x, y, z));
     }
     if (i) for (let c = 0; c < W - 1; c++) { const a = (i - 1) * W + c, b = a + 1, d = a + W, e = d + 1; I.push(a, b, d, b, e, d); }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', F(pos, 3)); g.setAttribute('normal', F(nor, 3)); g.setAttribute('uv', F(uv, 2)); g.setAttribute('aR', F(at, 3)); g.setAttribute('aLm', F(lm, 1)); g.setIndex(I);
-  { const c = g.clone(); c.computeVertexNormals(); const N = g.attributes.normal, M = c.attributes.normal; for (let k = 0; k < N.count; k++) if (k % W < 2 || k % W > 8) N.setXYZ(k, M.getX(k), M.getY(k), M.getZ(k)); }
+  { const c = g.clone(); c.computeVertexNormals(); const N = g.attributes.normal, M = c.attributes.normal; for (let k = 0; k < N.count; k++) if (k % W < 5 || k % W > 11) N.setXYZ(k, M.getX(k), M.getY(k), M.getZ(k)); }
   const mat = ctx.toon('road', { side: THREE.FrontSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 }, {
     uniforms: { ...bu, uLit: { value: new THREE.Color(litter) } }, vPars: 'attribute vec3 aR;varying vec3 vR;varying vec2 vQ;', vBegin: 'vR=aR;vQ=uv;', fPars: GROUND + 'varying vec3 vR;varying vec2 vQ;uniform vec3 uLit;float gRoad,gPud,gLine;', color: `
 float al=abs(vQ.x),hw=vR.x,s=vQ.y,aw=fwidth(vQ.x)*.8+.004;vec4 nA=texture2D(uNoise,vWP.xz/23.),nB=texture2D(uNoise,vWP.xz/3.1),nC=texture2D(uNoise,vWP.xz/1.1);
