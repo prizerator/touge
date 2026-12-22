@@ -6,3 +6,4 @@ art-source
 public/sfx/menu.*
 .env*
 *.log
+public/sfx/local.*
