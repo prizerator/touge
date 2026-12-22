@@ -96,6 +96,13 @@ export function createTrack(id) {
     if (over <= 1.2) return pr.roadY;
     const t = smooth(1.2, 4, over); return pr.roadY * (1 - t) + terrainAt(x, z) * t;
   }
+  // высота земли, как она нарисована (обочина и треугольники рельефа), — чтобы колёса стояли ровно на ней
+  function seenAt(x, z, pr) {
+    pr = pr || project(x, z); const over = Math.max(Math.abs(pr.lat), pr.dist > 12 ? pr.dist : 0) - pr.p.hw, y = over < 4.1 ? heightAt(x, z, pr) : -1e9; if (over < 1.3) return y;
+    const u = Math.min(nx - 1.001, Math.max(0, (x - x0) / CELL)), v = Math.min(nz - 1.001, Math.max(0, (z - z0) / CELL)), i = u | 0, j = v | 0, fu = u - i, fv = v - j, q = j * nx + i, a = H[q], b = H[q + 1], c = H[q + nx], d = H[q + nx + 1];
+    const t = Math.abs(a - d) < Math.abs(b - c) ? (fv > fu ? a + (c - a) * fv + (d - c) * fu : a + (b - a) * fu + (d - b) * fv) : fu + fv < 1 ? a + (b - a) * fu + (c - a) * fv : d + (c - d) * (1 - fu) + (b - d) * (1 - fv);
+    return Math.max(y, t); // на обочине видно то, что выше: полотно или рельеф
+  }
   // 4. что по краям: wall — скала, rail — отбойник, open — обрыв без отбойника, soft — трава
   for (const sd of [-1, 1]) {
     const raw = P.map((p) => {
@@ -116,5 +123,5 @@ export function createTrack(id) {
   const calm = (a, b) => { for (let i = a; i <= b; i++) if (Math.abs(P[i].k) > 0.007) return false; return true; }, works = [], boxes = [];
   for (let i = 150; i < n - 170 && works.length < 3; i++) if (calm(i - 12, i + 14) && hash(i * 1.7 + def.seed) < 0.3) { works.push({ i0: i, i1: i + 11, sd: hash(i * 5.3 + def.seed) < 0.5 ? 1 : -1 }); i += Math.floor(n / 4.2); }
   for (let i = 95; i < n - 110; i++) if (Math.abs(P[i].k) < 0.012 && works.every((w) => i < w.i0 - 45 || i > w.i1 + 20)) { for (const l of [-2.1, 2.1]) boxes.push({ i, x: P[i].x + P[i].rx * l, y: P[i].y, z: P[i].z + P[i].rz * l }); i += 165; }
-  return { works, boxes, id, name: def.name, biome: def.biome, seed: def.seed, pts: P, n, length: (n - 1) * STEP, startI: 14, finishI: n - 45, grid, rails, drop, project, heightAt, terrainAt };
+  return { works, boxes, id, name: def.name, biome: def.biome, seed: def.seed, pts: P, n, length: (n - 1) * STEP, startI: 14, finishI: n - 45, grid, rails, drop, project, heightAt, seenAt, terrainAt };
 }
