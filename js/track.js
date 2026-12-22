@@ -1,0 +1,120 @@
+// Трасса: чистая математика без three.js — работает и в браузере, и в node-тестах.
+// Курс th: 0 = к -Z, плюс = вправо. Долина всегда в сторону +X, гора — в сторону -X.
+export const STEP = 2, CELL = 5;
+
+const S = (l) => ['s', l], T = (r, d) => ['t', r, d];
+export const TRACKS = {
+  sakura: { name: 'Sakura Pass', biome: 'sakura', seed: 11, grade: 0.075, segs: [
+    S(130), T(95, 40), S(50), T(70, -75), S(70), T(60, 95), S(60), T(28, -150), S(85), T(28, 170), S(95), T(28, -165), S(50),
+    T(55, 85), S(140), T(120, -50), T(100, 90), S(40), T(48, -110), S(55), T(30, 150), S(75), T(30, -160), S(60), T(80, 100),
+    S(190), T(150, -45), T(110, 60), T(62, -80), S(50), T(42, 100), S(50), T(32, -140), S(75), T(34, 130), T(90, -45), S(220)] },
+  momiji: { name: 'Momiji Hairpins', biome: 'autumn', seed: 29, grade: 0.085, segs: [
+    S(110), T(80, -55), S(40), T(60, 100), S(40), T(55, -95), S(60), T(40, 130), S(70), T(28, -165), S(60), T(28, 165), S(80), T(28, -165),
+    S(60), T(30, 165), S(60), T(70, -80), S(120), T(140, 60), T(110, -80), T(90, 85), T(75, -90), S(50), T(45, 115), S(60), T(30, -150),
+    S(70), T(30, 150), S(50), T(60, -75), S(210)] },
+  yuki: { name: 'Yuki Peak', biome: 'snow', seed: 47, grade: 0.07, segs: [
+    S(140), T(140, 50), T(120, -85), S(60), T(100, 80), S(90), T(65, -110), S(70), T(34, 155), S(90), T(34, -150), S(60), T(90, 80),
+    S(160), T(170, 55), T(130, -90), T(100, 85), S(70), T(50, -115), S(80), T(36, 145), S(80), T(60, -100), S(40), T(80, 60), S(240)] },
+};
+
+export function hash(n) { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
+const h2 = (x, y, s) => hash(x * 1.37 + y * 57.31 + s * 13.7);
+export function noise2(x, y, s = 0) {
+  const xi = Math.floor(x), yi = Math.floor(y), u = x - xi, v = y - yi, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v);
+  return (h2(xi, yi, s) * (1 - a) + h2(xi + 1, yi, s) * a) * (1 - b) + (h2(xi, yi + 1, s) * (1 - a) + h2(xi + 1, yi + 1, s) * a) * b;
+}
+export const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+export function createTrack(id) {
+  const def = TRACKS[id] || TRACKS.sakura;
+  // 1. кривизна по длине, сглаженная (плавный вход в поворот)
+  let k = [];
+  for (const g of def.segs) {
+    const len = g[0] === 's' ? g[1] : g[1] * Math.abs(g[2]) * Math.PI / 180, c = g[0] === 's' ? 0 : Math.sign(g[2]) / g[1];
+    const n = Math.max(1, Math.round(len / STEP)); for (let i = 0; i < n; i++) k.push(c * len / (n * STEP));
+  }
+  for (let pass = 0; pass < 2; pass++) k = k.map((_, i) => { let s = 0; for (let j = -4; j <= 4; j++) s += k[i + j] || 0; return s / 9; });
+  // 2. точки оси
+  const n = k.length, P = [];
+  let x = 0, z = 0, y = 0, th = 0;
+  for (let i = 0; i < n; i++) {
+    const s = i * STEP, tight = Math.min(1, Math.abs(k[i]) * 32);
+    P.push({ i, s, x, y, z, th, k: k[i], hw: 5.6 + 1.7 * tight, fx: Math.sin(th), fz: -Math.cos(th), rx: Math.cos(th), rz: Math.sin(th), side: { '-1': 'soft', 1: 'soft' }, grade: 0 });
+    const edge = smooth(0, 60, s) * smooth(0, 90, (n - i) * STEP);
+    const g = def.grade * (0.35 + 0.65 * edge) * (1 + 0.45 * Math.sin(s / 95 + def.seed) + 0.25 * Math.sin(s / 37));
+    P[i].grade = g; th += k[i] * STEP; x += Math.sin(th) * STEP; z -= Math.cos(th) * STEP; y -= g * STEP;
+  }
+  const drop = -y; for (const p of P) p.y += drop + 60; // финиш на высоте 60 м
+  // 3. сетка высот
+  const M = 260; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
+  for (const p of P) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); }
+  x0 = Math.floor((x0 - M) / CELL) * CELL; z0 = Math.floor((z0 - M) / CELL) * CELL;
+  const nx = Math.ceil((x1 + M - x0) / CELL) + 1, nz = Math.ceil((z1 + M - z0) / CELL) + 1;
+  const W = new Float32Array(nx * nz), H = new Float32Array(nx * nz), D = new Float32Array(nx * nz).fill(1e9), RY = new Float32Array(nx * nz), HW = new Float32Array(nx * nz);
+  const R = 420, cr = Math.ceil(R / CELL);
+  for (let i = 0; i < n; i += 6) {
+    const p = P[i], ci = Math.round((p.x - x0) / CELL), cj = Math.round((p.z - z0) / CELL);
+    for (let j = Math.max(0, cj - cr); j <= Math.min(nz - 1, cj + cr); j++) for (let a = Math.max(0, ci - cr); a <= Math.min(nx - 1, ci + cr); a++) {
+      const dx = x0 + a * CELL - p.x, dz = z0 + j * CELL - p.z, d2 = dx * dx + dz * dz; if (d2 > R * R) continue;
+      const w = 1 / ((d2 + 30) * (d2 + 30));
+      const prof = dx < 0 ? 170 * (1 - Math.exp(dx / 170)) * 1.05 : -190 * (1 - Math.exp(-dx / 150));
+      W[j * nx + a] += w; H[j * nx + a] += w * (p.y + prof);
+    }
+  }
+  for (const p of P) {
+    const ci = Math.round((p.x - x0) / CELL), cj = Math.round((p.z - z0) / CELL);
+    for (let j = cj - 9; j <= cj + 9; j++) for (let a = ci - 9; a <= ci + 9; a++) {
+      if (j < 0 || a < 0 || j >= nz || a >= nx) continue;
+      const d = Math.hypot(x0 + a * CELL - p.x, z0 + j * CELL - p.z), q = j * nx + a;
+      if (d < D[q]) { D[q] = d; RY[q] = p.y; HW[q] = p.hw; }
+    }
+  }
+  for (let j = 0; j < nz; j++) for (let a = 0; a < nx; a++) {
+    const q = j * nx + a, wx = x0 + a * CELL, wz = z0 + j * CELL, far = smooth(12, 70, D[q]);
+    let h = W[q] ? H[q] / W[q] : 0;
+    h += far * ((noise2(wx / 60, wz / 60, def.seed) - 0.5) * 34 + (noise2(wx / 19, wz / 19, def.seed + 3) - 0.5) * 9);
+    if (D[q] < 60) { const t = smooth(HW[q] + 4.5, HW[q] + 15, D[q]); h = (RY[q] - 0.3) * (1 - t) + h * t; }
+    H[q] = h;
+  }
+  const grid = { x0, z0, nx, nz, cell: CELL, h: H, d: D }; // d — расстояние до дороги (1e9 = дальше ~45 м)
+  function terrainAt(x, z) {
+    const u = Math.min(nx - 1.001, Math.max(0, (x - x0) / CELL)), v = Math.min(nz - 1.001, Math.max(0, (z - z0) / CELL));
+    const a = u | 0, j = v | 0, fu = u - a, fv = v - j, q = j * nx + a;
+    return (H[q] * (1 - fu) + H[q + 1] * fu) * (1 - fv) + (H[q + nx] * (1 - fu) + H[q + nx + 1] * fu) * fv;
+  }
+  // проекция на дорогу: hint — прошлый индекс
+  function project(x, z, hint = -1) {
+    let best = 1e18, bi = 0, a = 0, b = n - 1;
+    if (hint >= 0) { a = Math.max(0, hint - 12); b = Math.min(n - 1, hint + 12); }
+    for (let i = a; i <= b; i++) { const p = P[i], d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < best) { best = d; bi = i; } }
+    if (hint >= 0 && best > 400) return project(x, z, -1);
+    const p = P[bi], dx = x - p.x, dz = z - p.z, al = dx * p.fx + dz * p.fz, lat = dx * p.rx + dz * p.rz;
+    return { i: bi, p, lat, al, dist: Math.sqrt(best), s: p.s + al, roadY: p.y - p.grade * al };
+  }
+  function heightAt(x, z, pr) {
+    pr = pr || project(x, z); const over = Math.max(Math.abs(pr.lat), pr.dist > 12 ? pr.dist : 0) - pr.p.hw;
+    if (over <= 1.2) return pr.roadY;
+    const t = smooth(1.2, 4, over); return pr.roadY * (1 - t) + terrainAt(x, z) * t;
+  }
+  // 4. что по краям: wall — скала, rail — отбойник, open — обрыв без отбойника, soft — трава
+  for (const sd of [-1, 1]) {
+    const raw = P.map((p) => {
+      const o = p.hw + 12, h = terrainAt(p.x + p.rx * sd * o, p.z + p.rz * sd * o) - p.y;
+      return h > 2.2 ? 'wall' : h < -2 ? 'drop' : 'soft';
+    });
+    for (let i = 0; i < n; i++) {
+      let t = raw[i];
+      if (t === 'drop') { const blk = Math.floor(i / 22), outer = -Math.sign(P[i].k) === sd && Math.abs(P[i].k) > 0.012; t = hash(blk * 3.1 + sd * 7 + def.seed) < (outer ? 0.16 : 0.34) && i > 60 ? 'open' : 'rail'; }
+      P[i].side[sd] = t;
+    }
+  }
+  // отбойники секциями по 4 точки (8 м)
+  const rails = [];
+  for (const sd of [-1, 1]) for (let i = 0; i + 4 < n; i += 4) if (P[i].side[sd] === 'rail' && P[i + 3].side[sd] === 'rail') { rails.push({ id: rails.length, i0: i, i1: i + 4, sd, broken: false }); for (let j = i; j < i + 4; j++) P[j].rail = { ...(P[j].rail || {}), [sd]: rails.length - 1 }; }
+    else for (let j = i; j < i + 4; j++) if (P[j].side[sd] === 'rail') P[j].side[sd] = 'open';
+  // дорожные работы (перекрыта одна полоса) и коробки с бонусами — на спокойных участках, одинаково у всех игроков
+  const calm = (a, b) => { for (let i = a; i <= b; i++) if (Math.abs(P[i].k) > 0.007) return false; return true; }, works = [], boxes = [];
+  for (let i = 150; i < n - 170 && works.length < 3; i++) if (calm(i - 12, i + 14) && hash(i * 1.7 + def.seed) < 0.3) { works.push({ i0: i, i1: i + 11, sd: hash(i * 5.3 + def.seed) < 0.5 ? 1 : -1 }); i += Math.floor(n / 4.2); }
+  for (let i = 95; i < n - 110; i++) if (Math.abs(P[i].k) < 0.012 && works.every((w) => i < w.i0 - 45 || i > w.i1 + 20)) { for (const l of [-2.1, 2.1]) boxes.push({ i, x: P[i].x + P[i].rx * l, y: P[i].y, z: P[i].z + P[i].rz * l }); i += 165; }
+  return { works, boxes, id, name: def.name, biome: def.biome, seed: def.seed, pts: P, n, length: (n - 1) * STEP, startI: 14, finishI: n - 45, grid, rails, drop, project, heightAt, terrainAt };
+}
