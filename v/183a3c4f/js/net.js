@@ -1,6 +1,9 @@
 // Связь игроков: напрямую между браузерами (PeerJS), хозяин комнаты держит её у себя; запасной путь — локальный server.js. Плюс плавное движение чужих машин.
 import { makeHub, newCode, str, cleanSet, cleanCfg } from './room.js';
 const PRE = 'touge-drift-v1-', LOCAL = /^(localhost$|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname);
+// как найти друг друга; сюда же вписать TURN (пересыльщик для закрытых сетей), когда он появится: встроенные в PeerJS больше не работают
+const ICE = { iceServers: [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }], sdpSemantics: 'unified-plan' };
+const fail = (why, m) => Object.assign(new Error(m), { why });
 export const SITE = 'https://prizerator.github.io/touge/';
 const lib = () => (window.Peer ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'vendor/peerjs.min.js'; s.onload = ok; s.onerror = () => no(new Error('Cannot load')); document.head.append(s); }));
 const nums = (o) => { const r = {}; for (const k of ['time', 'score', 'clean', 'falls', 'best']) r[k] = +o[k] || 0; r.dnf = !!o.dnf; return r; };
@@ -26,10 +29,10 @@ export class Net {
   // code пустой — открыть свою комнату
   async open(code, me) {
     this.close(); const go = (code) => this.send({ t: 'join', code, ...me });
-    try { await lib(); if (code) await this.guest(code); else await this.host(); this.p2p = true; } catch (e) { this.close(); if (!LOCAL) throw e; this.p2p = false; try { await this.lan(); } catch { throw e; } }
+    try { await lib(); if (code) await this.enter(code); else await this.host(); this.p2p = true; } catch (e) { this.close(); if (!LOCAL) throw e; this.p2p = false; try { await this.lan(); } catch { throw e; } }
     go(code);
   }
-  peer(id) { return new Promise((ok, no) => { const p = new Peer(id, { debug: 0 }), t = setTimeout(() => { p.destroy(); no(new Error('Cannot reach the network')); }, 12000); p.on('open', () => { clearTimeout(t); ok(p); }); p.on('error', (e) => { clearTimeout(t); no(e); }); p.on('disconnected', () => setTimeout(() => { if (!p.destroyed && p.disconnected) try { p.reconnect(); } catch {} }, 2000)); }); }
+  peer(id) { return new Promise((ok, no) => { const p = new Peer(id, { debug: 0, config: ICE }), t = setTimeout(() => { p.destroy(); no(fail('server', 'No answer from the connection server')); }, 12000); p.on('open', () => { clearTimeout(t); ok(p); }); p.on('error', (e) => { clearTimeout(t); no(e); }); p.on('disconnected', () => setTimeout(() => { if (!p.destroyed && p.disconnected) try { p.reconnect(); } catch {} }, 2000)); }); }
   async host() {
     let p, code; for (let i = 0; !p; i++) { code = newCode(); try { p = await this.peer(PRE + code); } catch (e) { if (e.type !== 'unavailable-id' || i > 3) throw e; } }
     const hub = makeHub(code), G = new Map(), me = hub.connect((s) => queueMicrotask(() => this.out && this.got(s)));
@@ -44,13 +47,18 @@ export class Net {
     this.stop = () => { clearInterval(w); for (const g of [...G.values()]) drop(g); p.destroy(); };
     this.got(JSON.stringify({ t: 'hi', id: me.id }));
   }
+  // три попытки: первая часто срывается, пока сети узнают друг друга
+  async enter(code) {
+    for (let i = 1; ; i++) try { return await this.guest(code); } catch (e) { const s = this.stop; this.stop = this.out = null; s?.(); if (i >= 3 || (e.why === 'room' && i >= 2)) throw e; this.on({ t: 'try', n: i + 1 }); await new Promise((r) => setTimeout(r, 1200)); }
+  }
   async guest(code) {
     const p = await this.peer(); let up = false; this.stop = () => p.destroy();
     await new Promise((ok, no) => {
-      const o = (label) => p.connect(PRE + code, { label, reliable: label === 'ctl', serialization: 'raw' }), c = o('ctl'), s = o('st'), t = setTimeout(() => no(new Error('Cannot connect to the host')), 20000);
-      p.on('error', (e) => { if (!up) { clearTimeout(t); no(e.type === 'peer-unavailable' ? new Error('Room not found') : e); } });
+      const o = (label) => p.connect(PRE + code, { label, reliable: label === 'ctl', serialization: 'raw' }), c = o('ctl'), s = o('st'), t = setTimeout(() => no(fail('route', 'No direct route')), 14000);
+      const pc = c.peerConnection; pc?.addEventListener('iceconnectionstatechange', () => { if (!up && pc.iceConnectionState === 'failed') { clearTimeout(t); no(fail('route', 'No direct route')); } });
+      p.on('error', (e) => { if (!up) { clearTimeout(t); no(e.type === 'peer-unavailable' ? fail('room', 'Room not found') : e.type === 'webrtc' || e.type === 'negotiation-failed' ? fail('route', 'No direct route') : e); } });
       this.ok = () => { up = true; clearTimeout(t); ok(); }; this.out = (m, k) => { const q = k === 's' && s.open ? s : c; if (q.open && !(k === 's' && (q.dataChannel?.bufferedAmount || 0) > 20000)) q.send(m); };
-      c.on('data', (m) => this.got(m)); s.on('data', (m) => this.got(m)); s.on('error', () => {}); c.on('error', () => {}); c.on('close', () => { if (up) this.lost(); else { clearTimeout(t); no(new Error('Cannot connect to the host')); } });
+      c.on('data', (m) => this.got(m)); s.on('data', (m) => this.got(m)); s.on('error', () => {}); c.on('error', () => {}); c.on('close', () => { if (up) this.lost(); else { clearTimeout(t); no(fail('route', 'No direct route')); } });
     });
   }
   lan() { return new Promise((ok, no) => { const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host); this.ok = ok; this.out = (m) => ws.readyState === 1 && ws.send(m); this.stop = () => ws.close(); ws.onmessage = (e) => this.got(e.data); ws.onerror = () => no(new Error('ws')); ws.onclose = () => { no(new Error('ws')); if (this.room) this.lost(); }; }); }
