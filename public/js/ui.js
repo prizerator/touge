@@ -36,6 +36,10 @@ function drawSplat(c) {
 }
 const txt = (e, s) => { if (e._t !== s) { e._t = s; e.textContent = s; } };
 const wheel = {};
+// светлая или тёмная левая часть меню — как тема компьютера, смена плавная
+const themeQ = matchMedia('(prefers-color-scheme: light)'); let fadeT = 0;
+const theme = () => { menu.classList.add('fade'); void menu.offsetWidth; document.documentElement.classList.toggle('lt', themeQ.matches); clearTimeout(fadeT); fadeT = setTimeout(() => menu.classList.remove('fade'), 1400); };
+document.documentElement.classList.toggle('lt', themeQ.matches); themeQ.addEventListener('change', theme);
 export const ui = {
   hud(on) { hud.hidden = !on; }, hint(html) { if (E.hint._t === html) return; E.hint._t = html; E.hint.classList.toggle('on', !!html); if (html) E.hint.innerHTML = html; },
   // смена сцены: старый кадр срезается наискось, без темноты
