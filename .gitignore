@@ -1,0 +1,8 @@
+node_modules
+.claude
+CLAUDE.md
+design
+art-source
+public/sfx/menu.*
+.env*
+*.log

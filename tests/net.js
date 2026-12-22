@@ -1,0 +1,10 @@
+// Комната на 4 человека: вход, лимит, настройки, старт, пересылка, выход хозяина. Нужен запущенный сервер (PORT).
+import WebSocket from 'ws'; const U = 'ws://localhost:' + (process.env.PORT || 8700); let bad = 0; const ok = (n, v) => { console.log(v ? 'ok  ' : 'FAIL', n); if (!v) bad = 1; }, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const mk = () => new Promise((r) => { const w = new WebSocket(U), c = { w, m: [], send: (o) => w.send(JSON.stringify(o)), last: (t) => c.m.filter((x) => x.t === t).pop() }; w.on('message', (b) => { const m = JSON.parse(b); c.m.push(m); if (m.t === 'hi') { c.id = m.id; r(c); } }); });
+const c = []; for (let i = 0; i < 5; i++) c.push(await mk());
+c[0].send({ t: 'join', code: '', name: '<b>A', cfg: { type: 'kaze' }, set: { track: 'yuki', time: 'night', weather: 'snow', bots: 9 } }); await wait(80); const code = c[0].last('room').code; ok('комната', /^[A-Z]{6}$/.test(code)); ok('имя очищено', c[0].last('room').players[0].name === 'bA'); ok('боты ≤3', c[0].last('room').set.bots === 3);
+for (let i = 1; i < 5; i++) { c[i].send({ t: 'join', code: code.toLowerCase(), name: 'P' + i, cfg: {} }); await wait(40); } ok('4 игрока', c[0].last('room').players.length === 4); ok('пятому отказ', !!c[4].last('err'));
+c[1].send({ t: 'start' }); await wait(50); ok('не хозяин не стартует', !c[0].last('go')); c[0].send({ t: 'start' }); await wait(50); ok('старт у всех', [0, 1, 2, 3].every((i) => c[i].last('go')?.order.length === 4));
+c[1].send({ t: 's', d: [0, 1, 2, 3] }); c[1].send({ t: 's', d: ['x'] }); c[1].w.send('мусор{'); await wait(50); ok('состояние дошло', c[0].last('s')?.id === c[1].id && c[0].m.filter((x) => x.t === 's').length === 1); ok('себе не шлёт', !c[1].last('s'));
+c[0].w.close(); await wait(80); ok('хозяин передан', c[1].last('room').host === c[1].id); for (const i of [1, 2, 3]) c[i].send({ t: 'fin', time: 100 + i, score: i }); await wait(80); ok('заезд закрыт', !!c[1].last('end') && c[1].last('room').phase === 'lobby');
+for (const x of c) x.w.close(); await wait(50); process.exit(bad);
