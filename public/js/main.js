@@ -67,7 +67,7 @@ function begin(s, list, at) { swap(() => begin2(s, list, at)); }
 function begin2(s, list, at) {
   ui.close(); clearRacers(); loadWorld(s); fx.clear();
   for (const r of track.rails) if (r.broken) { r.broken = false; } if (world.resetRails) world.resetRails(); items.reset(); ui.splat(0);
-  list.forEach((o, i) => { const r = addRacer({ ...o, slot: i, col: COL[i] }); if (o.me) me = r; if (o.remote) r.remote = new Remote(); if (o.isBot) r.bot = new Bot(0.55 + 0.2 * (i % 3), i % 2 ? 1.6 : -1.6, i * 2.1); });
+  list.forEach((o, i) => { const r = addRacer({ ...o, slot: i, col: COL[i] }); if (o.me) me = r; if (o.remote) r.remote = new Remote(); if (o.isBot) r.bot = new Bot(0.55 + 0.2 * (i % 3), i % 2 ? 1.6 : -1.6, i * 2.1); }); items.alone = list.length < 2;
   goAt = at ?? performance.now() + 4300; raceT = 0; finished = shown = paused = false; state = 'race'; camT.init = false; lastCount = 9; ui.hud(true); hintI = 0; if (touch.on) localStorage.tougeGuide = guideN = guideN + 1;
 }
 function startSolo() { solo = true; const l = [{ key: 'me', me: true, name: prof.name, cfg }]; for (let i = 0; i < set.bots; i++) l.push({ key: 'b' + i, isBot: i + 1, name: BOTN[i], cfg: botCfg(i) }); begin(set, l); }
@@ -145,18 +145,20 @@ function onNet(m) {
     solo = false; begin(m.set, l, m.at - net.off); return;
   }
   if (m.t === 's') { const r = racers.find((x) => x.key === m.id + ':' + m.d[0]); if (r?.remote) r.remote.push(m.d); return; }
-  if (m.t === 'ev') { if (m.k === 'pick') { items.off[m.a] = 9; return; } if (m.k === 'item') { const from = racers.find((x) => x.key === `${m.id}:${m.a / 10 | 0}`); if (!from) return; const kd = KIND[m.a % 10]; if (kd === 'sushi') { if (from.o) items.roll(from, m.b, m.c); } else if (kd === 'noodle' || kd === 'sticks') { const to = racers.find((x) => x.key === `${m.b / 10 | 0}:${m.b % 10}`); if (to?.o && from.o) { items.throw(from, to, kd); if (to.me) ui.toast(`${from.name} threw ${kd === 'sticks' ? 'chopsticks' : 'noodles'}!`, 1400); } } else items.spill(m.b, m.c, from); return; } if (m.k === 'rail' && track.rails[m.a]) { track.rails[m.a].broken = true; world.breakRail(m.a, m.b, m.c); } if (m.k === 'bfin') { const r = racers.find((x) => x.key === m.id + ':' + m.a); if (r) { r.fin = { time: m.b, score: m.c, falls: 0, best: 0 }; if (shown) results(); } } return; }
+  if (m.t === 'ev') { if (m.k === 'pick') { items.off[m.a] = 9; return; } if (m.k === 'item') { const from = racers.find((x) => x.key === `${m.id}:${m.a / 10 | 0}`); if (!from) return; const kd = KIND[m.a % 10]; if (kd === 'sushi') { if (from.o) items.roll(from, m.b, m.c); } else if (kd === 'noodle' || kd === 'sticks') { const to = racers.find((x) => x.key === `${m.b / 10 | 0}:${m.b % 10}`); if (to?.o && from.o) { items.throw(from, to, kd); if (to.me) ui.toast(`${from.name} threw ${kd === 'sticks' ? 'chopsticks' : 'noodles'}!`, 1400); } } else items.spill(m.b, m.c, from); return; } if (m.k === 'rail' && track.rails[m.a]) { track.rails[m.a].broken = true; world.breakRail(m.a, m.b, m.c); } if (m.k === 'bfin') { const r = racers.find((x) => x.key === m.id + ':' + m.a); if (r) { r.fin = { time: m.b, score: Math.floor(m.c / 1000), clean: m.c % 1000, falls: 0, best: 0 }; if (shown) results(); } } return; }
   if (m.t === 'left' && state === 'race') { for (let i = racers.length - 1; i >= 0; i--) { const r = racers[i]; if (r.remote && r.key.startsWith(m.id + ':')) { ui.toast(`${r.name} left`); r.eng.kill(); r.model.dispose(); r.model.group.removeFromParent(); racers.splice(i, 1); } } if (shown) results(); }
 }
 // --- итоги
-const sumOf = (f) => f.score + Math.max(0, Math.round((track.length / 17 - f.time) * 60)) + (f.clean || 0);
+// победа: главное — очки за занос; место на финише и целая машина дают немного сверху
+const PLACE = [1500, 1000, 500, 0], placeOf = (r) => (r.fin.dnf ? 9 : racers.filter((q) => q !== r && q.fin && !q.fin.dnf && q.fin.time < r.fin.time).length), placePts = (r) => (racers.length < 2 ? 0 : PLACE[placeOf(r)] || 0);
+const sumOf = (r) => r.fin.score + placePts(r) + (r.fin.clean || 0);
 function finish(r, dnf) {
-  if (r.fin) return; r.score.flush(); const s = r.score, c = r.car; r.fin = { time: raceT, score: s.total, clean: dnf ? 0 : Math.round((1 - c.dmgTotal) * 800), best: s.best, falls: c.falls, dnf };
+  if (r.fin) return; r.score.flush(); const s = r.score, c = r.car; r.fin = { time: raceT, score: s.total, clean: dnf ? 0 : Math.round((1 - c.dmgTotal) * 500), best: s.best, falls: c.falls, dnf };
   if (r.me) { finished = true; r.bot = new Bot(0.4, 0, 3); if (!dnf) { ui.pop('GOAL!', 'ゴール'); snd.bank(4); } if (!solo) net.send({ t: 'fin', ...r.fin }); setTimeout(() => { if (state === 'race' && finished && racers.includes(r)) { shown = true; results(); } }, dnf ? 0 : 2200); }
-  else { if (!solo) net.send({ t: 'ev', k: 'bfin', a: r.isBot, b: r.fin.time, c: r.fin.score }); if (shown) results(); }
+  else { if (!solo) net.send({ t: 'ev', k: 'bfin', a: r.isBot, b: r.fin.time, c: r.fin.score * 1000 + r.fin.clean }); if (shown) results(); }
 }
 function results() {
-  const l = racers.map((r) => ({ me: r.me, name: r.name, col: r.col, wait: !r.fin, ...(r.fin || {}), sum: r.fin && !r.fin.dnf ? sumOf(r.fin) : -1 })).sort((a, b) => b.sum - a.sum || a.wait - b.wait), i = l.findIndex((x) => x.me);
+  const l = racers.map((r) => ({ me: r.me, name: r.name, col: r.col, wait: !r.fin, ...(r.fin || {}), place: r.fin ? placePts(r) : 0, sum: r.fin && !r.fin.dnf ? sumOf(r) : -1 })).sort((a, b) => b.sum - a.sum || a.wait - b.wait), i = l.findIndex((x) => x.me);
   ui.hud(false); ui.results(l, { solo, title: me.fin?.dnf ? 'Did not finish' : l.length > 1 ? (l.some((x) => x.wait) ? 'Finished! Waiting for the rest' : i === 0 ? 'You win!' : `Place ${i + 1}`) : 'Downhill clear' }, { again: startSolo, exit: () => { if (solo) toMenu(); else backToRoom(); } });
 }
 function backToRoom() { if (!net.room) return toMenu(); swap(() => { state = 'menu'; clearRacers(); loadWorld(net.room.set); showroom(); lobby(); }); }
@@ -193,7 +195,7 @@ function useItem(r) {
 }
 const near01 = (r) => { const d = Math.hypot(r.o.x - me.o.x, r.o.z - me.o.z); return Math.max(0, 1 - d / 55) ** 2; };
 const itemCb = {
-  pick(r, i) { r.item = rollItem(r); r.itemT = 2 + Math.random() * 5; if (!solo) net.send({ t: 'ev', k: 'pick', a: i }); if (r.me) { snd.pick(); ui.item2(r.item, ITEMS[r.item]); } },
+  pick(r, i) { r.item = items.kindOf(i); r.itemT = 2 + Math.random() * 5; if (!solo) net.send({ t: 'ev', k: 'pick', a: i }); if (r.me) { snd.pick(); ui.item2(r.item, ITEMS[r.item]); } },
   knock(r, big, v) { if (!r.car) return; const c = r.car, k = big === 1 ? 0.84 : big === 2 ? 1 : 0.985; c.vx *= k; c.vz *= k; if (big) { c.events.push({ k: 'hit', v: Math.min(8, 3.5 + v * 0.12) }); c.hitT = 1; } if (r.me && !big) { snd.cone(); shake = Math.min(0.6, shake + 0.12); } },
   splat(to, from) { if (!to.o) return; const g = to.me ? 1 : near01(to) * 0.7; snd.splat(g); fx.sparks(to.o.x, to.o.y + 1.2, to.o.z, to.o.vx, to.o.vz, 10); if (to.me) { if (!finished) { ui.splat(1); ui.pop('SPLAT!', 'ベチャッ', 'bad'); } to.car.slick = 0.35; } else if (to.car) to.car.slick = 0.9; if (from?.me) ui.pop('DIRECT HIT!', '命中'); },
   stab(to, from) { if (!to.o) return; const g = to.me ? 1 : near01(to); if (g > 0.05) snd.stab(); fx.sparks(to.o.x, to.o.y + 0.4, to.o.z, to.o.vx, to.o.vz, 16); if (to.car && !to.car.tumble) { to.car.flat = 4; to.car.spinT = 0.95; to.car.spinD = Math.random() < 0.5 ? 1 : -1; } if (to.me && !finished) { shake = Math.min(1, shake + 0.5); ui.pop('FLAT TIRES!', 'パンク', 'bad'); } if (from?.me) ui.pop('DIRECT HIT!', '命中'); },

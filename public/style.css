@@ -88,3 +88,4 @@ details{margin:18px 5px 0;font-size:18px}summary{cursor:pointer;color:var(--sun)
 @media(orientation:portrait){.touch #speedo{top:264px}}
 /* меню паузы и итогов: кнопки езды под ним не мешают */
 .touch:has(#menu.over .res) :is(#touch,#speedo,#map,#hint){display:none!important}
+.res .dr{color:var(--sun);font-weight:600}

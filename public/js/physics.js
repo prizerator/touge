@@ -230,10 +230,17 @@ export class Bot {
     const la = clamp(Math.round((5 + v * 0.62) / 2), 3, 20), q = P[Math.min(tr.n - 1, i + la)], wk = tr.works?.find((w) => i + la > w.i0 - 16 && i < w.i1 + 4), lane = wk ? -wk.sd * 3 + this.lane * 0.3 : this.lane + Math.sin(this.t * 0.4 + this.seed) * 0.7 + clamp(q.k * 60, -1.8, 1.8);
     const tx = q.x + q.rx * lane - c.x, tz = q.z + q.rz * lane - c.z, dir = v > 3 ? Math.atan2(c.vx, -c.vz) : c.yaw, err = wrap(Math.atan2(tx, -tz) - dir);
     let vmax = 60; for (let j = 0; j < 45; j++) { const p = P[Math.min(tr.n - 1, i + j)], k = Math.abs(p.k); if (k > 0.004) { const vc = Math.sqrt(10.2 * (0.62 + 0.38 * this.sk) * (1 - 0.2 * c.wet) / k); vmax = Math.min(vmax, Math.sqrt(vc * vc + 2 * 6 * Math.max(0, j * 2 - 6))); } }
-    const kn = P[Math.min(tr.n - 1, i + Math.round(v * 0.22))].k;
+    const kn = P[Math.min(tr.n - 1, i + Math.round(v * 0.22))].k, at = (m) => P[Math.min(tr.n - 1, i + Math.round(m / 2))].k;
     if (c.d > 0.3) { const want = clamp(err * 1.5 + kn * 13, -1, 1); inp.steer = want; if (Math.abs(kn) > 0.012) inp.thr = 1; } else inp.steer = clamp(err * 3.2, -1, 1);
-    if (this.cd < 0 && Math.abs(kn) > 0.013 && v > 11 && c.d < 0.2 && err * kn > 0) { this.hbT = 0.28; this.cd = 1.6; }
     inp.hb = this.hbT > 0; const dv = vmax - v; inp.thr = dv > 0 ? Math.min(1, 0.45 + dv * 0.3) : 0; inp.brk = dv < -1.2 && !inp.hb ? Math.min(0.9, -dv * 0.22) : 0;
+    // занос ради очков: кидаем машину ручником перед поворотом, держим угол рулём; чем слабее бот, тем только в более крутых
+    const kd = (at(v * 0.25) + at(v * 0.5) + at(v * 0.8)) / 3, k0 = 0.0195 - 0.0115 * this.sk, turn = Math.abs(kd) > k0 * (c.d > 0.3 ? 0.45 : 1) ? Math.sign(kd) : 0;
+    if (turn && v > 9 && c.wallT <= 0 && !(c.flat > 0)) {
+      const g = P[Math.min(tr.n - 1, i + clamp(Math.round((5 + v * 0.62) / 2), 3, 20))], ln = wk ? lane : this.lane * 0.5 + clamp(g.k * 60, -1.5, 1.5), e = wrap(Math.atan2(g.x + g.rx * ln - c.x, -(g.z + g.rz * ln - c.z)) - dir), L = c.pr.lat, eo = Math.max(0, Math.abs(L) - (c.pr.hw - 2.5));
+      if (c.d > 0.3) { inp.steer = clamp(turn * (0.45 + 0.15 * this.sk) + e * 5 + kd * 6 - Math.sign(L) * eo * 0.4, -1, 1); inp.brk = 0; if (v < 18) inp.thr = Math.max(inp.thr, 0.7); if (eo > 0 && L * turn < 0) inp.thr = Math.min(inp.thr, 0.3); }
+      else if (this.cd < 0 && e * turn > -0.05 && Math.abs(L) < c.pr.hw - 1.4) { this.hbT = 0.3; this.cd = 1; }
+      if (this.hbT > 0) { inp.steer = turn; inp.hb = true; inp.brk = 0; }
+    }
     if (v < 4 && this.t > 3) { c.stuck += dt; if (c.stuck > 2.2) { c.stuck = 0; c.respawn(); } } else c.stuck = 0; return inp;
   }
 }
