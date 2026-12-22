@@ -69,9 +69,9 @@ export function ambience(speed, slip, wet, weather, on, night = false) {
 }
 // --- список треков меню: 0 — встроенная мелодия, дальше sfx/m1..m4.m4a (art-source/audio/menu/city.py); играют по кругу
 export const MENU = ['Midnight Drift Club', 'Vending Machine Glow', 'Rain on the Guardrail', 'Last Train Home', 'Harbor Lights'];
-let mi = 0, mt = 0, miss = 0; export const menuTrack = () => MENU[mi];
-export function nextTrack() {
-  mi = (mi + 1) % MENU.length; mt = 0; if (!ctx) return; if (!TK.pl) { const el = new Audio(), g = N('Gain', { gain: 0 }); ctx.createMediaElementSource(el).connect(g).connect(mus); el.onended = nextTrack; el.onplaying = () => { miss = 0; }; el.onerror = () => { if (mi && ++miss < 4) nextTrack(); else { mi = 0; menuMusic(menuOn); } }; TK.pl = { el, g, v: 0.55 }; }
+let mi = 0, mt = 0, miss = 0; export const menuTrack = () => myMusic.menu?.name || MENU[mi], menuWait = () => !!mi && !myMusic.menu && !!TK.pl && TK.pl.el.readyState < 3, menuLive = () => ctx?.state === 'running' && vol.music > 0 && !vol.mute;
+export function nextTrack(d = 1) {
+  mi = (mi + (d === -1 ? MENU.length - 1 : 1)) % MENU.length; mt = 0; if (!ctx) return; if (!TK.pl) { const el = new Audio(), g = N('Gain', { gain: 0 }); ctx.createMediaElementSource(el).connect(g).connect(mus); el.onended = () => nextTrack(); el.onplaying = () => { miss = 0; }; el.onerror = () => { if (mi && ++miss < 4) nextTrack(); else { mi = 0; menuMusic(menuOn); } }; TK.pl = { el, g, v: 0.55 }; }
   if (mi) TK.pl.el.src = `sfx/m${mi}.m4a`; menuMusic(menuOn);
 }
 setInterval(() => { if (ctx?.state === 'running' && menuOn && !mi && !TK.my_menu && !document.hidden && ++mt > 167) nextTrack(); }, 1000);
@@ -109,20 +109,23 @@ function music() {
   synG = N('Gain', { gain: 0 }); synG.connect(mus); const re = () => menuMusic(menuOn);
   const site = location.hostname.endsWith('github.io'); if (site) re(); else loopWav('menu', 'sfx/menu.wav', 1.15).catch(() => long('menu', 'sfx/menu.m4a', 1.15)).catch(() => {}).finally(re);
   long('race', 'sfx/race.m4a', 0.75).catch(() => {}).finally(re); myReady.then(() => { myPlug('menu'); myPlug('race'); });
-  const bpm = 92, s16 = 60 / bpm / 4, mid = (m) => 440 * 2 ** ((m - 69) / 12), CH = [[41, [57, 60, 64, 67]], [40, [56, 59, 62, 67]], [45, [55, 60, 64, 71]], [43, [58, 62, 65, 69]], [38, [57, 60, 65, 72]], [43, [59, 62, 65, 69]], [36, [55, 59, 64, 71]], [45, [55, 61, 64, 70]]], PEN = [69, 72, 74, 76, 79, 81, 84];
+  const bpm = 92, s16 = 60 / bpm / 4, mid = (m) => 440 * 2 ** ((m - 69) / 12), CH = [[41, [57, 60, 64, 67]], [40, [56, 59, 62, 67]], [45, [55, 60, 64, 71]], [43, [58, 62, 65, 69]], [38, [57, 60, 65, 72]], [43, [59, 62, 65, 69]], [36, [55, 59, 64, 71]], [45, [55, 61, 64, 70]]];
   const lp = N('BiquadFilter', { type: 'lowpass', frequency: 1900 }), dl = N('Delay', { delayTime: s16 * 3 }), fb = N('Gain', { gain: 0.36 }), dg = N('Gain', { gain: 0.3 }); lp.connect(synG); lp.connect(dl); dl.connect(fb).connect(dl); dl.connect(dg).connect(synG);
   const note = (t, f, len, g, type, dst, det = 0) => { const o = N('Oscillator', { type, frequency: f, detune: det }), a = N('Gain'); a.gain.setValueAtTime(0.0001, t); a.gain.linearRampToValueAtTime(g, t + 0.012); a.gain.setTargetAtTime(g * 0.55, t + 0.05, 0.12); a.gain.setTargetAtTime(0.0001, t + len, 0.07); o.connect(a).connect(dst); o.start(t); o.stop(t + len + 0.5); };
   const nz = (t, f, len, g, type) => { const s = N('BufferSource', { buffer: noiseBuf }), b = N('BiquadFilter', { type, frequency: f }), a = N('Gain'); a.gain.setValueAtTime(g, t); a.gain.exponentialRampToValueAtTime(0.001, t + len); s.connect(b).connect(a).connect(synG); s.start(t, Math.random()); s.stop(t + len); };
-  let step = 0, next = ctx.currentTime + 0.2, li = 3, phrase = [];
+  // мелодия Midnight Drift Club: [шаг, длина, нота] по тактам; соседние ноты всегда разные
+  const LA = [[[0, 3, 76], [3, 3, 79], [6, 4, 81], [11, 2, 79], [14, 2, 76]], [[0, 4, 80], [5, 2, 83], [8, 3, 80], [11, 2, 76], [14, 2, 74]], [[0, 6, 72], [7, 2, 76], [10, 2, 79], [12, 4, 76]], [[2, 2, 74], [4, 3, 77], [8, 3, 82], [12, 3, 81]], [[0, 4, 77], [5, 2, 81], [8, 2, 84], [11, 4, 81]], [[0, 3, 83], [4, 2, 81], [6, 3, 79], [10, 2, 77], [13, 3, 74]], [[0, 5, 76], [6, 2, 79], [9, 2, 83], [12, 4, 79]], [[2, 3, 76], [6, 2, 73], [8, 2, 76], [10, 2, 79], [13, 3, 82]]];
+  const LB = [[[2, 2, 69], [4, 2, 72], [7, 3, 76], [11, 4, 72]], [[0, 3, 71], [4, 3, 74], [8, 2, 76], [11, 4, 80]], [[0, 2, 81], [3, 2, 79], [6, 3, 76], [10, 2, 74], [12, 4, 72]], [[1, 2, 70], [4, 2, 74], [6, 2, 77], [9, 5, 74]], [[0, 3, 72], [4, 2, 74], [7, 3, 77], [12, 3, 76]], [[0, 2, 74], [3, 2, 77], [6, 2, 79], [8, 2, 83], [11, 4, 86]], [[0, 6, 84], [7, 2, 83], [10, 2, 79], [13, 2, 76]], [[0, 3, 73], [4, 3, 76], [8, 3, 79], [12, 4, 81]]];
+  const LC = CH.map(([, c], i) => [0, 1, 2, 3, 1, 2].map((k, j) => [j * 2 + (j > 2 ? 2 : 0), 2, c[i % 2 ? 3 - k : k] + 12])), FORM = [null, LA, LB, LA, LC, LB, LA, null];
+  let step = 0, next = ctx.currentTime + 0.2;
   setInterval(() => {
     if (ctx.state !== 'running') return; if (next < ctx.currentTime - 0.5) next = ctx.currentTime + 0.05;
     while (next < ctx.currentTime + 0.25) {
-      const q = step % 16, bar = Math.floor(step / 16), [b, ch] = CH[bar % 8], t = next + (q % 2 ? s16 * 0.16 : 0), sec = Math.floor(bar / 8) % 4;
-      if (q === 0 || q === 6 || (q === 11 && bar % 2)) for (const [i, m] of ch.entries()) { note(t + i * 0.008, mid(m), q ? s16 * 2.4 : s16 * 4, 0.075, 'triangle', lp); note(t + i * 0.008, mid(m), s16 * 2, 0.02, 'sawtooth', lp, 9); }
-      if ([0, 3, 6, 8, 11, 14].includes(q)) note(t, mid(b + (q === 6 || q === 14 ? 12 : q === 11 ? 7 : 0)), s16 * 1.4, 0.24, 'triangle', synG);
+      const q = step % 16, bar = Math.floor(step / 16), [b, ch] = CH[bar % 8], t = next + (q % 2 ? s16 * 0.16 : 0), sec = Math.floor(bar / 8) % 8, up = Math.floor(bar / 4) % 2;
+      if (q === 0 || q === 6 || (q === 11 && bar % 2)) for (const [i, m0] of ch.entries()) { const m = m0 + (q === 6 && i === up ? 12 : q === 11 && i === 3 ? -12 : 0); note(t + i * 0.008, mid(m), q ? s16 * 2.4 : s16 * 4, 0.075, 'triangle', lp); note(t + i * 0.008, mid(m), s16 * 2, 0.02, 'sawtooth', lp, 9); }
+      if ([0, 3, 6, 8, 11, 14].includes(q)) note(t, mid(q === 14 ? CH[(bar + 1) % 8][0] + (bar % 2 ? 1 : -1) : b + { 0: 0, 3: 7, 6: 12, 8: 0, 11: up ? 7 : 12 }[q]), s16 * 1.4, 0.24, 'triangle', synG);
       if (sec > 0) { if (q === 0 || q === 8 || q === 10) { const o = N('Oscillator'), a = N('Gain'); o.frequency.setValueAtTime(140, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.11); a.gain.setValueAtTime(0.6, t); a.gain.exponentialRampToValueAtTime(0.001, t + 0.24); o.connect(a).connect(synG); o.start(t); o.stop(t + 0.26); } if (q === 4 || q === 12) { nz(t, 1700, 0.17, 0.26, 'bandpass'); nz(t, 5000, 0.1, 0.1, 'highpass'); } if (q % 2 === 0) nz(t, 8200, q % 4 === 2 ? 0.09 : 0.035, 0.07, 'highpass'); }
-      if (step % 64 === 0) phrase = Array.from({ length: 32 }, (_, i) => { if (Math.random() < (i % 4 ? 0.22 : 0.6)) { li = Math.max(0, Math.min(6, li + Math.floor(Math.random() * 5) - 2)); return PEN[li]; } return 0; });
-      if (sec > 1 && phrase[step % 32]) note(t, mid(phrase[step % 32]), s16 * 1.6, 0.075, 'square', lp, 4);
+      const L = FORM[sec]; if (L) for (const [at, len, m] of L[bar % 8]) if (at === q) { note(t, mid(m), s16 * len * 0.85, 0.075, 'square', lp, 4); if (L === LC) note(t, mid(m - 12), s16 * len * 0.8, 0.05, 'triangle', lp); }
       next += s16; step++;
     }
   }, 60);
