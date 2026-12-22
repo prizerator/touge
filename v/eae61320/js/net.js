@@ -1,0 +1,81 @@
+// Связь игроков: напрямую между браузерами (PeerJS), хозяин комнаты держит её у себя; запасной путь — локальный server.js. Плюс плавное движение чужих машин.
+import { makeHub, newCode, str, cleanSet, cleanCfg } from './room.js';
+const PRE = 'touge-drift-v1-', LOCAL = /^(localhost$|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname);
+export const SITE = 'https://prizerator.github.io/touge/';
+const lib = () => (window.Peer ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'vendor/peerjs.min.js'; s.onload = ok; s.onerror = () => no(new Error('Cannot load')); document.head.append(s); }));
+const nums = (o) => { const r = {}; for (const k of ['time', 'score', 'clean', 'falls', 'best']) r[k] = +o[k] || 0; r.dnf = !!o.dnf; return r; };
+// чужому браузеру не доверяем: пропускаем только ожидаемое
+function safe(m) {
+  switch (m?.t) {
+    case 'hi': return { t: 'hi', id: m.id | 0 }; case 'pong': return { t: 'pong', a: +m.a || 0, now: +m.now || 0 }; case 'end': return { t: 'end' }; case 'left': return { t: 'left', id: m.id | 0 }; case 'err': return { t: 'err', m: str(m.m, 60) };
+    case 'room': return Array.isArray(m.players) ? { t: 'room', code: str(m.code, 6), host: m.host | 0, set: cleanSet(m.set), phase: m.phase === 'race' ? 'race' : 'lobby', players: m.players.slice(0, 4).map((p) => ({ id: p.id | 0, name: str(p.name, 14), cfg: cleanCfg(p.cfg), res: p.res ? nums(p.res) : null })) } : null;
+    case 'go': return Array.isArray(m.order) ? { t: 'go', at: +m.at || 0, set: cleanSet(m.set), order: m.order.slice(0, 4).map((x) => x | 0) } : null;
+    case 's': return Array.isArray(m.d) && m.d.length <= 24 && m.d.every(Number.isFinite) ? { t: 's', id: m.id | 0, d: m.d } : null;
+    case 'ev': return { t: 'ev', id: m.id | 0, k: str(m.k, 8), a: +m.a || 0, b: +m.b || 0, c: +m.c || 0 };
+  }
+  return null;
+}
+export class Net {
+  constructor(on) { this.on = on; this.id = 0; this.room = null; this.off = 0; this.rtt = 999; this.out = null; this.stop = null; this.p2p = false; addEventListener('pagehide', () => this.close()); }
+  got(raw) {
+    let m; try { m = safe(JSON.parse(raw)); } catch { return; } if (!m) return; this.seen = performance.now();
+    if (m.t === 'hi') { this.id = m.id; this.rtt = 999; this.ok?.(); this.ping(); clearInterval(this.pt); this.pt = setInterval(() => { this.ping(); if (performance.now() - this.seen > 20000) this.lost(); }, 2000); return; }
+    if (m.t === 'pong') { const r = performance.now() - m.a; if (r < this.rtt * 1.2 + 5) { this.rtt = r; this.off = m.now + r / 2 - performance.now(); } else this.rtt *= 1.05; return; }
+    if (m.t === 'room') this.room = m; this.on(m);
+  }
+  // code пустой — открыть свою комнату
+  async open(code, me) {
+    this.close(); const go = (code) => this.send({ t: 'join', code, ...me });
+    try { await lib(); if (code) await this.guest(code); else await this.host(); this.p2p = true; } catch (e) { this.close(); if (!LOCAL) throw e; this.p2p = false; try { await this.lan(); } catch { throw e; } }
+    go(code);
+  }
+  peer(id) { return new Promise((ok, no) => { const p = new Peer(id, { debug: 0 }), t = setTimeout(() => { p.destroy(); no(new Error('Cannot reach the network')); }, 12000); p.on('open', () => { clearTimeout(t); ok(p); }); p.on('error', (e) => { clearTimeout(t); no(e); }); p.on('disconnected', () => setTimeout(() => { if (!p.destroyed && p.disconnected) try { p.reconnect(); } catch {} }, 2000)); }); }
+  async host() {
+    let p, code; for (let i = 0; !p; i++) { code = newCode(); try { p = await this.peer(PRE + code); } catch (e) { if (e.type !== 'unavailable-id' || i > 3) throw e; } }
+    const hub = makeHub(code), G = new Map(), me = hub.connect((s) => queueMicrotask(() => this.out && this.got(s)));
+    this.out = (s) => me.recv(s);
+    const drop = (g) => { if (g.dead) return; g.dead = true; G.delete(g.id); g.c?.close(); g.ctl?.close(); g.st?.close(); };
+    p.on('connection', (d) => {
+      let g = G.get(d.peer); if (!g) { if (G.size >= 8) { d.close(); return; } G.set(d.peer, g = { id: d.peer, seen: performance.now() }); } const ctl = d.label === 'ctl'; if (ctl ? g.ctl : g.st) { d.close(); return; } g[ctl ? 'ctl' : 'st'] = d;
+      d.on('data', (s) => { g.seen = performance.now(); g.c?.recv(s); }); d.on('error', () => {}); if (!ctl) return;
+      d.on('open', () => { g.c = hub.connect((s, t) => { const q = t === 's' && g.st?.open ? g.st : g.ctl; if (!q.open || (t === 's' && (q.dataChannel?.bufferedAmount || 0) > 20000)) return; q.send(s); }); }); d.on('close', () => drop(g));
+    });
+    const w = setInterval(() => { for (const g of G.values()) if (performance.now() - g.seen > 20000) drop(g); }, 3000);
+    this.stop = () => { clearInterval(w); for (const g of [...G.values()]) drop(g); p.destroy(); };
+    this.got(JSON.stringify({ t: 'hi', id: me.id }));
+  }
+  async guest(code) {
+    const p = await this.peer(); let up = false; this.stop = () => p.destroy();
+    await new Promise((ok, no) => {
+      const o = (label) => p.connect(PRE + code, { label, reliable: label === 'ctl', serialization: 'raw' }), c = o('ctl'), s = o('st'), t = setTimeout(() => no(new Error('Cannot connect to the host')), 20000);
+      p.on('error', (e) => { if (!up) { clearTimeout(t); no(e.type === 'peer-unavailable' ? new Error('Room not found') : e); } });
+      this.ok = () => { up = true; clearTimeout(t); ok(); }; this.out = (m, k) => { const q = k === 's' && s.open ? s : c; if (q.open && !(k === 's' && (q.dataChannel?.bufferedAmount || 0) > 20000)) q.send(m); };
+      c.on('data', (m) => this.got(m)); s.on('data', (m) => this.got(m)); s.on('error', () => {}); c.on('error', () => {}); c.on('close', () => { if (up) this.lost(); else { clearTimeout(t); no(new Error('Cannot connect to the host')); } });
+    });
+  }
+  lan() { return new Promise((ok, no) => { const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host); this.ok = ok; this.out = (m) => ws.readyState === 1 && ws.send(m); this.stop = () => ws.close(); ws.onmessage = (e) => this.got(e.data); ws.onerror = () => no(new Error('ws')); ws.onclose = () => { no(new Error('ws')); if (this.room) this.lost(); }; }); }
+  close() { clearInterval(this.pt); const s = this.stop; this.stop = this.out = this.ok = null; this.room = null; if (s) s(); }
+  lost() { const had = this.room; this.close(); if (had) this.on({ t: 'lost' }); }
+  ping() { this.send({ t: 'ping', a: performance.now() }); }
+  now() { return performance.now() + this.off; }
+  send(m) { this.out?.(JSON.stringify(m), m.t); }
+  leave() { this.send({ t: 'leave' }); this.close(); }
+  link() { return (this.p2p && LOCAL ? SITE : location.origin + location.pathname) + '?room=' + this.room.code; }
+}
+// d: [bot, t, x, y, z, yaw, pitch, roll, vx, vz, steer, wheel, slip, flags, f, r, l, rt, s, score, beta, wreck, flame]
+export const pack = (bot, t, c, score) => [bot, Math.round(t), c.x, c.y + (c.hop || 0), c.z, c.yaw, c.pitch, c.roll, c.vx, c.vz, c.delta, c.wheel, c.slip, (c.braking ? 1 : 0) | (c.tumble ? 2 : 0) | (c.grounded ? 4 : 0), c.dmg.f, c.dmg.r, c.dmg.l, c.dmg.rt, c.pr.s, score, c.beta, c.wreck || 0, c.flame || 0].map((v) => Math.round(v * 1000) / 1000);
+const la = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
+export class Remote {
+  constructor() { this.buf = []; this.s = null; }
+  push(d) { const b = this.buf; if (b.length && d[1] <= b[b.length - 1][1]) return; b.push(d); if (b.length > 30) b.shift(); }
+  sample(t) {
+    const b = this.buf; if (!b.length) return null; let i = b.length - 1; while (i > 0 && b[i][1] > t) i--;
+    const A = b[i], B = b[i + 1], o = this.s || (this.s = { dmg: {} });
+    if (B && A[1] <= t && Math.hypot(B[2] - A[2], B[4] - A[4]) < 12) {
+      const T = (B[1] - A[1]) / 1000, k = (t - A[1]) / (B[1] - A[1]), k2 = k * k, k3 = k2 * k, h0 = 2 * k3 - 3 * k2 + 1, h1 = k3 - 2 * k2 + k, h2 = -2 * k3 + 3 * k2, h3 = k3 - k2;
+      o.x = h0 * A[2] + h1 * T * A[8] + h2 * B[2] + h3 * T * B[8]; o.z = h0 * A[4] + h1 * T * A[9] + h2 * B[4] + h3 * T * B[9]; o.y = A[3] + (B[3] - A[3]) * k;
+      o.yaw = la(A[5], B[5], k); o.pitch = la(A[6], B[6], k); o.roll = la(A[7], B[7], k); o.delta = A[10] + (B[10] - A[10]) * k;
+    } else { const e = Math.min(0.25, Math.max(0, (t - A[1]) / 1000)); o.x = A[2] + A[8] * e; o.z = A[4] + A[9] * e; o.y = A[3]; o.yaw = A[5]; o.pitch = A[6]; o.roll = A[7]; o.delta = A[10]; }
+    const L = B || A; o.vx = L[8]; o.vz = L[9]; o.wheel = L[11]; o.slip = L[12]; o.braking = !!(L[13] & 1); o.tumble = !!(L[13] & 2); o.grounded = !!(L[13] & 4); o.dmg.f = L[14]; o.dmg.r = L[15]; o.dmg.l = L[16]; o.dmg.rt = L[17]; o.s = L[18]; o.score = L[19]; o.beta = L[20]; o.wreck = L[21] || 0; o.flame = L[22] || 0; o.vy = 0; o.speed = Math.hypot(o.vx, o.vz); return o;
+  }
+}
