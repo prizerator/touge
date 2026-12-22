@@ -2,7 +2,7 @@
 import { makeHub, newCode, str, cleanSet, cleanCfg } from './room.js';
 const PRE = 'touge-drift-v1-', LOCAL = /^(localhost$|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(location.hostname);
 // как найти друг друга; сюда же вписать TURN (пересыльщик для закрытых сетей), когда он появится: встроенные в PeerJS больше не работают
-const ICE = { iceServers: [{ urls: ['stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }], sdpSemantics: 'unified-plan' };
+const ICE = { iceServers: [{ urls: ['stun:stun.sipnet.ru:3478', 'stun:stun.nextcloud.com:443', 'stun:stun.cloudflare.com:3478', 'stun:stun.l.google.com:19302'] /* первый — для России: Google и Cloudflare там часто не отвечают */ }], sdpSemantics: 'unified-plan' };
 const fail = (why, m) => Object.assign(new Error(m), { why });
 export const SITE = 'https://prizerator.github.io/touge/';
 const lib = () => (window.Peer ? Promise.resolve() : new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'vendor/peerjs.min.js'; s.onload = ok; s.onerror = () => no(new Error('Cannot load')); document.head.append(s); }));
@@ -47,9 +47,9 @@ export class Net {
     this.stop = () => { clearInterval(w); for (const g of [...G.values()]) drop(g); p.destroy(); };
     this.got(JSON.stringify({ t: 'hi', id: me.id }));
   }
-  // три попытки: первая часто срывается, пока сети узнают друг друга
+  // две попытки: первая часто срывается, пока сети узнают друг друга
   async enter(code) {
-    for (let i = 1; ; i++) try { return await this.guest(code); } catch (e) { const s = this.stop; this.stop = this.out = null; s?.(); if (i >= 3 || (e.why === 'room' && i >= 2)) throw e; this.on({ t: 'try', n: i + 1 }); await new Promise((r) => setTimeout(r, 1200)); }
+    for (let i = 1; ; i++) try { return await this.guest(code); } catch (e) { const s = this.stop; this.stop = this.out = null; s?.(); if (i >= 2) throw e; this.on({ t: 'try', n: i + 1 }); await new Promise((r) => setTimeout(r, 1200)); }
   }
   async guest(code) {
     const p = await this.peer(); let up = false; this.stop = () => p.destroy();
