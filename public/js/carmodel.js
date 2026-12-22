@@ -54,7 +54,7 @@ export function createCar(cfg, opt = {}) {
     if (rewheel) { if (wheels.geometry !== E) { wheels.geometry.dispose(); wline.geometry.dispose(); } const w = buildWheel(c.wheel, c.rim, c.kit === 'wide' ? .022 : c.kit === 'aero' ? .008 : 0); wheels.geometry = dwheels.geometry = w.geo; wline.geometry = dwline.geometry = w.line; }
     if (repaint) { drawAtlas(canvas, c, B.M); tex.needsUpdate = true; }
     const nh = NEONS[c.neon]; neonBase.set(nh || '#000000'); neon.visible = !!nh; U.uTube.value = 0; U.uHead.value.set(LIGHT_HEX[c.lights]); U.uFlameC.value.set(FLAME_HEX[c.flame]);
-    glowColor(); pose(); conform();
+    glowColor(); plant(); pose(); conform();
   }
   function glowColor() { const n = U.uNeon.value; if (!neon.visible) { n.setRGB(0, 0, 0); return; } if (c.neonfx === 'rainbow') n.setHSL((time * .16) % 1, 1, .52); else { n.copy(neonBase); if (c.neonfx === 'pulse') n.multiplyScalar(.28 + .72 * (.5 + .5 * Math.sin(time * 3.6)) ** 1.6); } }
 
@@ -115,12 +115,19 @@ export function createCar(cfg, opt = {}) {
     const dl = clamp((l - .6) / .32, 0, 1), dr = clamp((rt - .6) / .32, 0, 1); setPart(DL, 0, -dl * (.2 + sh2 * .05 * sp), 0, 0, 0, 0); setPart(DR, 0, dr * (.2 + sh2 * .05 * sp), 0, 0, 0, 0);
     setPart(TRUNK, tr ? -(.04 + tr * .22 + sh2 * .02 * sp) : 0, 0, 0, 0, 0, 0); setPart(WING, 0, 0, kr * .1 + (kr ? sh * .015 : 0), 0, 0, 0); setPart(MUF, kr * .14 + (kr ? sh2 * .02 : 0), kr * .1, 0, 0, 0, 0);
     setPart(KL, 0, -steer, 0, 0, 0, 0); setPart(KR, 0, -steer, 0, 0, 0, 0); U.uPart.value[POP].makeTranslation(0, (pop - 1) * B.popY, 0);
-    const drop = c.kit === 'stock' ? -.005 : -.03; chassis.position.set(Math.sin(roll) * -.15, drop, 0); chassis.rotation.set(pitch, 0, roll);
+    const drop = c.kit === 'stock' ? -.005 : -.03; chassis.position.set(Math.sin(roll) * -.15, drop + rise, 0); chassis.rotation.set(pitch, 0, roll);
     for (let i = 0; i < 4; i++) { if (wgone[i]) { m1.makeScale(0, 0, 0); wheels.setMatrixAt(i, m1); continue; }
       const front = i < 2, right = i & 1, sd = right ? 1 : -1, bend = (front ? f : r) * .35 + (right ? rt : l) * .5 + wreck * .8, cam = (front ? .045 : .03) + (c.kit === 'stock' ? 0 : .02) + bend * .12;
       m1.makeRotationY((front ? -steer : 0) - sd * bend * .06 * (front ? 1 : 0)); m2.makeRotationZ(sd * cam); m1.multiply(m2); if (!right) { m3.makeRotationY(Math.PI); m1.multiply(m3); } m3.makeRotationX((front ? aF : aR) * (right ? -1 : 1)); m1.multiply(m3);
-      m1.setPosition(sd * (B.trackX - bend * .02), R + Math.abs(cam) * .02, front ? S.zF : S.zR); wheels.setMatrixAt(i, m1); }
+      m1.setPosition(sd * (B.trackX - bend * .02), R + Math.sin(Math.abs(cam)) * .1 + lift[i], front ? S.zF : S.zR); wheels.setMatrixAt(i, m1); }
     wheels.instanceMatrix.needsUpdate = true;
+  }
+  // каждое колесо стоит на земле само; если земля выше, чем хватает хода подвески, приподнимается и кузов
+  const lift = new Float32Array(4); let rise = 0;
+  function plant() {
+    let up = 0; v2.set(0, 1, 0).applyQuaternion(group.quaternion); const ok = groundAt && v2.y > .8, S = B.M.S;
+    for (let i = 0; i < 4; i++) { let y = 0; if (ok) { v1.set((i & 1 ? 1 : -1) * B.trackX, 0, i < 2 ? S.zF : S.zR).applyQuaternion(group.quaternion).add(group.position); y = (num(groundAt(v1.x, v1.z)) - v1.y) / v2.y; y = y < -.3 ? -.05 : clamp(y, -.07, .6); } lift[i] = y; up = Math.max(up, y - .05); }
+    rise = up;
   }
   // пятно неона и тень ложатся на рельеф под машиной
   function conform() {
@@ -140,7 +147,7 @@ export function createCar(cfg, opt = {}) {
     aF = (aF + speed / R * dt) % 6.283185307; aR = (aR + (Number.isFinite(st.wheelSpin) ? st.wheelSpin : speed / R) * dt) % 6.283185307;
     brakeK += ((st.brake ? 1 : 0) - brakeK) * (1 - Math.exp(-dt * 25)); pop = clamp(pop + (night > .3 ? dt : -dt) * 1.6, 0, 1); U.uNight.value = night;
     demo = Math.max(0, demo - dt); const ft = Math.max(clamp(num(st.flame), 0, 1), demo > 0 ? .75 : 0); fl = ft > fl ? ft : fl + (ft - fl) * (1 - Math.exp(-dt * 16)); U.uFlame.value = fl; glowColor();
-    drops(dt); pose(); conform(); live = !!group.parent;
+    drops(dt); plant(); pose(); conform(); live = !!group.parent;
     if (debris.list.length) { debris.step(dt); let any = false; for (let i = 0; i < debris.list.length; i++) { const p = debris.list[i]; if (p.wheel) { p.o.updateMatrix(); dwheels.setMatrixAt(p.idx, p.o.matrix); any = true; } } if (any) dwheels.instanceMatrix.needsUpdate = true; }
     dwheels.visible = dwline.visible = debris.list.some(isWheel);
   }
