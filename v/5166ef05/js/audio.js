@@ -1,7 +1,7 @@
 // Весь звук синтезируется: моторы, шины, ветер, дождь, удары, фоновая музыка.
 let ctx, master, sfx, mus, noiseBuf, started = false;
 const N = (type, o = {}) => { const n = ctx['create' + type](); for (const k in o) if (n[k] instanceof AudioParam) n[k].value = o[k]; else n[k] = o[k]; return n; };
-const set = (p, v, t = 0.05) => p.setTargetAtTime(v, ctx.currentTime, t);
+const set = (p, v, t = 0.05) => Number.isFinite(v) && p.setTargetAtTime(v, ctx.currentTime, t);
 export const vol = { music: 0.55, sfx: 0.8, mute: false, rev: 0.4, slow: 1 };
 try { Object.assign(vol, JSON.parse(localStorage.tougeVol || '{}')); } catch {}
 export function applyVol() { localStorage.tougeVol = JSON.stringify(vol); if (!ctx) return; set(master.gain, vol.mute ? 0 : 0.9); set(sfx.gain, vol.sfx); set(mus.gain, vol.music * 0.5); myFx(); }
@@ -53,6 +53,9 @@ export const snd = {
   toss() { if (!ctx) return; burst(900, 0.8, 0.28, 0.3, 'bandpass', 2600); },
   splat(g = 1) { if (!ctx || g < 0.02 || play('splat', 0.9 * g, 0.92 + Math.random() * 0.16)) return; burst(700, 0.6, 0.22, 0.8 * g, 'lowpass', 140); burst(2200, 1, 0.12, 0.3 * g); },
   stab() { if (!ctx) return; tone(900, 0.07, 0.3, 'square', 180); burst(3800, 0.7, 1.1, 0.5, 'bandpass', 900); tone(120, 0.18, 0.4, 'sine', 50); },
+  thunk(g = 1) { if (!ctx) return; for (let i = 0; i < 4; i++) { tone(210 + i * 35, 0.13, 0.4 * g, 'triangle', 90, sfx, i * 0.045); } burst(1500, 1.2, 0.16, 0.6 * g, 'bandpass', 500); tone(70, 0.25, 0.6 * g, 'sine', 38); },
+  // голос: sfx/yell_<бонус><номер>.m4a, пока файла нет — молча
+  yell(n, g = 1) { if (g > 0.03) play('yell_' + n, 0.95 * g, 0.97 + Math.random() * 0.06); },
   nori() { if (!ctx) return; burst(1100, 1.4, 0.35, 0.45, 'bandpass', 380); },
   nitro() { if (!ctx || play('nitro', 0.7)) return; burst(1200, 0.5, 1.6, 0.6, 'bandpass', 4200); },
   cone() { if (!ctx || play('cone', 0.7, 0.85 + Math.random() * 0.3)) return; burst(500, 1.2, 0.09, 0.5, 'lowpass', 160); tone(190, 0.1, 0.3, 'square', 90); },
@@ -64,7 +67,7 @@ export const snd = {
 };
 export function ambience(speed, slip, wet, weather, on, night = false) {
   if (!ctx) return; const k = Math.min(1, speed / 42), sq = on ? Math.max(0, slip - 0.25) * (1 - wet * 0.7) : 0;
-  set(wind.g.gain, (on ? k * k * 0.42 : 0.03) * (LP.wind ? 0.45 : 1), 0.1); if (LP.wind) set(LP.wind.g.gain, (weather === 'storm' ? 0.3 : weather === 'snow' ? 0.2 : 0.06) + (on ? k * k * 0.3 : 0), 0.2); if (LP.night) set(LP.night.g.gain, night && weather !== 'rain' && weather !== 'storm' && weather !== 'snow' ? 0.22 - 0.12 * Math.min(1, k) : 0, 0.5); if (LP.rain) set(LP.rain.g.gain, weather === 'storm' ? 0.42 : weather === 'rain' ? 0.28 : 0, 0.4); set(wind.b.frequency, 260 + k * 900, 0.1); const k2 = skidS ? 0.22 : 1; if (skidS) { set(skidS.g.gain, sq * 0.55, 0.06); set(skidS.s.playbackRate, 0.82 + Math.min(1, speed / 40) * 0.3, 0.08); } set(squeal.g.gain, sq * 0.5 * k2, 0.05); set(sq2.g.gain, sq * 0.26 * k2, 0.05); const w = 1 + Math.sin(ctx.currentTime * 9) * 0.03; set(squeal.b.frequency, (820 + speed * 13) * w, 0.05); set(sq2.b.frequency, (1390 + speed * 17) * w, 0.05);
+  set(wind.g.gain, (on ? k * k * 0.42 : 0.03) * (LP.wind ? 0.45 : 1), 0.1); if (LP.wind) set(LP.wind.g.gain, (weather === 'storm' ? 0.3 : weather === 'snow' ? 0.2 : 0.06) + (on ? k * k * 0.3 : 0), 0.2); if (LP.night) set(LP.night.g.gain, night && weather !== 'rain' && weather !== 'storm' && weather !== 'snow' ? 0.06 - 0.035 * Math.min(1, k) : 0, 0.5); if (LP.rain) set(LP.rain.g.gain, weather === 'storm' ? 0.42 : weather === 'rain' ? 0.28 : 0, 0.4); set(wind.b.frequency, 260 + k * 900, 0.1); const k2 = skidS ? 0.22 : 1; if (skidS) { set(skidS.g.gain, sq * 0.55, 0.06); set(skidS.s.playbackRate, 0.82 + Math.min(1, speed / 40) * 0.3, 0.08); } set(squeal.g.gain, sq * 0.5 * k2, 0.05); set(sq2.g.gain, sq * 0.26 * k2, 0.05); const w = 1 + Math.sin(ctx.currentTime * 9) * 0.03; set(squeal.b.frequency, (820 + speed * 13) * w, 0.05); set(sq2.b.frequency, (1390 + speed * 17) * w, 0.05);
   set(rain.g.gain, LP.rain ? 0 : weather === 'storm' ? 0.22 : weather === 'rain' ? 0.14 : 0, 0.4); set(amb.g.gain, weather === 'storm' ? 0.3 : weather === 'snow' ? 0.09 : 0.04, 0.4);
 }
 // --- список треков меню: 0 — встроенная мелодия, дальше sfx/m1..m4.m4a (art-source/audio/menu/city.py); играют по кругу

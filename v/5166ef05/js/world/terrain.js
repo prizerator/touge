@@ -6,7 +6,7 @@ import { sstep, lerp, clamp } from './util.js';
 export function analyze(track, road) {
   const g = track.grid, P = track.pts, x0 = g.x0, z1 = g.z0, x1 = g.x0 + (g.nx - 1) * g.cell, z0 = g.z0 + (g.nz - 1) * g.cell;
   let sz = 0, sy = 0, szz = 0, szy = 0, my = 0; for (const p of P) { sz += p.z; sy += p.y; szz += p.z * p.z; szy += p.z * p.y; } const n = P.length; my = sy / n; const b = (n * szy - sz * sy) / (n * szz - sz * sz), a = (sy - b * sz) / n;
-  const za = P[0].z, zb = P[n - 1].z, plane = (z) => a + b * clamp(z, zb - 500, za + 500);
+  const za = track.loop ? Math.max(...P.map((p) => p.z)) : P[0].z, zb = track.loop ? Math.min(...P.map((p) => p.z)) : P[n - 1].z, plane = (z) => a + b * clamp(z, zb - 500, za + 500);
   // средняя линия дороги по z
   const N = 60, xs = new Float32Array(N + 1), ys = new Float32Array(N + 1), ws = new Float32Array(N + 1);
   for (const p of P) { const t = (za - p.z) / (za - zb) * N; for (let k = Math.max(0, Math.floor(t) - 4); k <= Math.min(N, t + 5); k++) { const w = Math.exp(-((k - t) ** 2) / 4); xs[k] += p.x * w; ys[k] += p.y * w; ws[k] += w; } }

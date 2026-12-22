@@ -1,14 +1,14 @@
 import * as THREE from 'three';
 export const NP = 16;
 const PARS = /* glsl */`
-uniform mat4 uPart[${NP}]; uniform vec4 uDmg; uniform float uWreck; uniform vec3 uDim; attribute vec4 aInfo;
+uniform mat4 uPart[${NP}]; uniform vec4 uDmg; uniform vec2 uBias; uniform float uWreck; uniform vec3 uDim; attribute vec4 aInfo;
 varying vec3 vP; varying vec4 vWd; varying vec3 vInf; varying vec3 vMN; uniform float uTube;
 vec3 macroN(vec3 p){ vec3 q=vec3(p.x/uDim.x,0.,p.z/uDim.y); return normalize(vec3(sign(q.x)*pow(abs(q.x),5.),(p.y-.42)*.42,sign(q.z)*pow(abs(q.z),12.)*.9)+vec3(0.,.02,0.)); }
 float ch3(vec3 p){ p=fract(p*.3183099+vec3(.11,.23,.37)); p*=17.; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
 float cn3(vec3 x){ vec3 i=floor(x),f=fract(x); f=f*f*(3.-2.*f);
  return mix(mix(mix(ch3(i),ch3(i+vec3(1,0,0)),f.x),mix(ch3(i+vec3(0,1,0)),ch3(i+vec3(1,1,0)),f.x),f.y),mix(mix(ch3(i+vec3(0,0,1)),ch3(i+vec3(1,0,1)),f.x),mix(ch3(i+vec3(0,1,1)),ch3(i+vec3(1,1,1)),f.x),f.y),f.z); }
 vec4 cdW(vec3 p){ float nx=p.x/uDim.x, nz=p.z/uDim.y;
- return uDmg*vec4(1.-smoothstep(-1.,-.36,nz), smoothstep(.42,1.,nz), 1.-smoothstep(-1.,-.45,nx), smoothstep(.45,1.,nx)); }
+ vec2 sd=clamp(1.+uBias*clamp(nx*1.6,-1.,1.)*.85,.1,1.6); return min(vec4(1.),uDmg*vec4(sd,1.,1.))*vec4(1.-smoothstep(-1.,-.36,nz), smoothstep(.42,1.,nz), 1.-smoothstep(-1.,-.45,nx), smoothstep(.45,1.,nx)); }
 vec3 cDeform(vec3 p){ if(uDmg.x+uDmg.y+uDmg.z+uDmg.w+uWreck<.02) return p;
  vec4 w=cdW(p); vec3 q=p+20.; float a=cn3(q*2.1), b=cn3(q*3.7+5.), c=cn3(q*7.3), d=cn3(q*7.3+31.);
  float ss=smoothstep(1.25,.75,p.y), k=min(1.,w.x+w.y+w.z+w.w);
@@ -136,14 +136,14 @@ export function glowMat(U) {
     fragmentShader: `varying vec2 vU; varying vec3 vC; varying float vA; void main(){ float r=length(vU); float g=pow(max(0.,1.-r),2.4)*.7+smoothstep(.2,.12,r)*.3; float st=max(0.,1.-abs(vU.y)*22.)*pow(max(0.,1.-abs(vU.x)),2.)*.4; gl_FragColor=vec4(mix(vC,vec3(1.),smoothstep(.3,.0,r)*.45*vC.g)*(g+st)*vA,1.);${END}}` });
 }
 // Пятно на земле: сетка ложится по дороге (ground.js), глубина чуть ближе к камере — без z-борьбы и обрезки
-const GV = `uniform float uPull; varying vec2 vQ; varying vec2 vE; void main(){ vQ=position.xz; vE=uv*2.-1.; vec4 mv=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*mv; vec4 q=projectionMatrix*vec4(mv.xyz*(1.-uPull/max(1.,length(mv.xyz))),1.); gl_Position.z=q.z/q.w*gl_Position.w; }`;
+const GV = `uniform float uPull; varying vec2 vQ; varying vec2 vE; void main(){ vQ=position.xz; vE=uv*2.-1.; vec4 mv=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*mv; vec4 q=projectionMatrix*vec4(mv.xyz*(1.-(uPull+max(0.,length(mv.xyz)-6.)*.006)/max(1.,length(mv.xyz))),1.); gl_Position.z=q.z/q.w*gl_Position.w; }`;
 const SDF = 'float bx(vec2 p, vec2 b, float r){ vec2 q=abs(p)-b+r; return length(max(q,0.))+min(max(q.x,q.y),0.)-r; }';
 export function neonMat(U) {
-  return addMat({ uniforms: { uNeon: U.uNeon, uNight: U.uNight, uBox: U.uBox, uWh: U.uWh, uFade: U.uFade, uPull: { value: .11 } }, vertexShader: GV,
+  return addMat({ uniforms: { uNeon: U.uNeon, uNight: U.uNight, uBox: U.uBox, uWh: U.uWh, uFade: U.uFade, uPull: { value: .024 } }, vertexShader: GV,
     fragmentShader: `varying vec2 vQ; varying vec2 vE; uniform vec3 uNeon; uniform vec2 uBox; uniform vec3 uWh; uniform float uNight; uniform float uFade; ${SDF} void main(){ float d=bx(vQ,uBox-vec2(.42,.55),.3); float o=max(d,0.); float g=exp(-o*o*3.2)*.75+exp(-o*1.9)*.3; vec2 e=smoothstep(vec2(1.),vec2(.72),abs(vE)); g*=e.x*e.y*1.; vec2 q=vec2(abs(vQ.x)-uWh.x,min(abs(vQ.y-uWh.y),abs(vQ.y-uWh.z))); g*=.3+.7*smoothstep(-.02,.13,bx(q,vec2(.13,.17),.05)); vec3 c=mix(uNeon,vec3(1.),smoothstep(.55,1.05,g)*.16); gl_FragColor=vec4(c*g*uFade*(.5+.5*uNight),1.);${END}}` });
 }
 export function blobMat(U) {
-  return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uBox: U.uBox, uFade: U.uFade, uPull: { value: .08 } }, vertexShader: GV,
+  return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uBox: U.uBox, uFade: U.uFade, uPull: { value: .012 } }, vertexShader: GV,
     fragmentShader: `varying vec2 vQ; varying vec2 vE; uniform vec2 uBox; uniform float uFade; ${SDF} void main(){ float d=max(0.,bx(vQ,uBox-.1,.4)); float a=exp(-d*d*11.)*.6; vec2 e=smoothstep(vec2(1.),vec2(.8),abs(vE)); gl_FragColor=vec4(.02,.02,.05,a*e.x*e.y*uFade); }` });
 }
 // Пламя: лента вдоль трубы (видна сбоку) + звезда-вспышка (видна сзади). Предумноженная альфа: видно и днём.
