@@ -33,7 +33,7 @@ void main(){vec3 c=texture2D(t,u).rgb;/* битый пиксель (NaN) бер�
   function build() {
     free(); if (low || !W) return;
     // сцена пишется уже в sRGB (как на экран), чтобы прозрачность выглядела так же, как без пост-обработки; 16 бит хранят «ярче белого»
-    rt = new THREE.WebGLRenderTarget(W, H, { samples: 4, type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false }); rt.texture.colorSpace = THREE.SRGBColorSpace; rt.isXRRenderTarget = true;
+    rt = new THREE.WebGLRenderTarget(W, H, { samples: document.body.classList.contains('touch') ? 2 : 4, type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false }); rt.texture.colorSpace = THREE.SRGBColorSpace; rt.isXRRenderTarget = true;
     for (const k of [4, 8, 16]) { br.push(small(W / k, H / k)); bl.push(small(W / k, H / k)); } rays = small(W / 8, H / 8);
   }
   const pass = (m, to) => { quad.material = m; renderer.setRenderTarget(to); renderer.render(qs, qc); };

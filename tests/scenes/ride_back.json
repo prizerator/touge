@@ -1,0 +1,160 @@
+[
+ {
+  "name": "ride-A",
+  "url": "http://touge.localhost:8700/?track=sakura&time=day&bots=0&mode=chill",
+  "steps": [
+   {
+    "js": "new Promise(r=>{const i=setInterval(()=>{try{if(window.__g&&(document.querySelector('[data-a=host]'))){clearInterval(i);r('ok document.querySelector([data-a=host])')}}catch(e){}},30);setTimeout(()=>{clearInterval(i);r('TIMEOUT document.querySelector([data-a=host]) '+document.querySelector('#toast')?.textContent)},25000)})"
+   },
+   {
+    "js": "dispatchEvent(new KeyboardEvent('keydown',{code:'KeyZ'}));undefined"
+   },
+   {
+    "on": "[data-a=host]"
+   },
+   {
+    "js": "new Promise(r=>{const i=setInterval(()=>{try{if(window.__g&&(__g.net.room)){clearInterval(i);r('ok __g.net.room')}}catch(e){}},30);setTimeout(()=>{clearInterval(i);r('TIMEOUT __g.net.room '+document.querySelector('#toast')?.textContent)},25000)})"
+   },
+   {
+    "js": "__g.net.room.code",
+    "save": "code"
+   },
+   {
+    "js": "new Promise(r=>{const i=setInterval(()=>{try{if(window.__g&&(__g.net.room.players.length===2)){clearInterval(i);r('ok __g.net.room.players.length===2')}}catch(e){}},30);setTimeout(()=>{clearInterval(i);r('TIMEOUT __g.net.room.players.length===2 '+document.querySelector('#toast')?.textContent)},25000)})"
+   },
+   {
+    "wait": 0.5
+   },
+   {
+    "on": "[data-a=start]"
+   },
+   {
+    "js": "new Promise(r=>{const i=setInterval(()=>{try{if(window.__g&&(__g.raceT>0.3)){clearInterval(i);r('ok __g.raceT>0.3')}}catch(e){}},30);setTimeout(()=>{clearInterval(i);r('TIMEOUT __g.raceT>0.3 '+document.querySelector('#toast')?.textContent)},25000)})"
+   },
+   {
+    "js": "__g.auto();undefined"
+   },
+   {
+    "wait": 3
+   },
+   {
+    "js": "JSON.stringify(['A drives',__g.state,__g.net.room?.code,__g.net.room?.phase,__g.net.room?.players.map(p=>p.name+(p.ride?'+ride':'')+(p.away?'-away':'')),__g.racers.map(r=>r.name+':'+(r.o?Math.round(r.o.s):'-'))])"
+   },
+   {
+    "js": "dispatchEvent(new KeyboardEvent('keydown',{code:'Escape'}));dispatchEvent(new KeyboardEvent('keyup',{code:'Escape'}));undefined"
+   },
+   {
+    "wait": 0.6
+   },
+   {
+    "on": "[data-a=exit]"
+   },
+   {
+    "js": "new Promise(r=>{const i=setInterval(()=>{try{if(window.__g&&(document.querySelector('[data-a=ride]'))){clearInterval(i);r('ok document.querySelector([data-a=ride])')}}catch(e){}},30);setTimeout(()=>{clearInterval(i);r('TIMEOUT document.querySelector([data-a=ride]) '+document.querySelector('#toast')?.textContent)},25000)})"
+   },
+   {
+    "js": "JSON.stringify(['A in lobby',__g.state,__g.net.room?.code,__g.net.room?.phase,__g.net.room?.players.map(p=>p.name+(p.ride?'+ride':'')+(p.away?'-away':'')),__g.racers.map(r=>r.name+':'+(r.o?Math.round(r.o.s):'-'))])"
+   },
+   {
+    "wait": 1.5
+   },
+   {
+    "on": "[data-a=ride]"
+   },
+   {
+    "js": "new Promise(r=>{const i=setInterval(()=>{try{if(window.__g&&(__g.raceT>0.3)){clearInterval(i);r('ok __g.raceT>0.3')}}catch(e){}},30);setTimeout(()=>{clearInterval(i);r('TIMEOUT __g.raceT>0.3 '+document.querySelector('#toast')?.textContent)},25000)})"
+   },
+   {
+    "js": "__g.auto();undefined"
+   },
+   {
+    "wait": 3
+   },
+   {
+    "js": "JSON.stringify(['A back',__g.state,__g.net.room?.code,__g.net.room?.phase,__g.net.room?.players.map(p=>p.name+(p.ride?'+ride':'')+(p.away?'-away':'')),__g.racers.map(r=>r.name+':'+(r.o?Math.round(r.o.s):'-'))])"
+   },
+   {
+    "wait": 6
+   },
+   {
+    "js": "JSON.stringify(['A while B away',__g.state,__g.net.room?.code,__g.net.room?.phase,__g.net.room?.players.map(p=>p.name+(p.ride?'+ride':'')+(p.away?'-away':'')),__g.racers.map(r=>r.name+':'+(r.o?Math.round(r.o.s):'-'))])"
+   },
+   {
+    "wait": 9
+   },
+   {
+    "js": "JSON.stringify(['A end',__g.state,__g.net.room?.code,__g.net.room?.phase,__g.net.room?.players.map(p=>p.name+(p.ride?'+ride':'')+(p.away?'-away':'')),__g.racers.map(r=>r.name+':'+(r.o?Math.round(r.o.s):'-'))])"
+   }
+  ]
+ },
+ {
+  "name": "ride-B",
+  "url": "about:blank",
+  "steps": [
+   {
+    "need": "code",
+    "goto": "http://touge.localhost:8700/?room="
+   },
+   {
+    "js": "dispatchEvent(new KeyboardEvent('keydown',{code:'KeyZ'}));undefined"
+   },
+   {
+    "js": "new Promise(r=>{const i=setInterval(()=>{try{if(window.__g&&(__g.raceT>0.3)){clearInterval(i);r('ok __g.raceT>0.3')}}catch(e){}},30);setTimeout(()=>{clearInterval(i);r('TIMEOUT __g.raceT>0.3 '+document.querySelector('#toast')?.textContent)},25000)})"
+   },
+   {
+    "js": "__g.auto();undefined"
+   },
+   {
+    "wait": 5.2
+   },
+   {
+    "js": "JSON.stringify(['B while A away',__g.state,__g.net.room?.code,__g.net.room?.phase,__g.net.room?.players.map(p=>p.name+(p.ride?'+ride':'')+(p.away?'-away':'')),__g.racers.map(r=>r.name+':'+(r.o?Math.round(r.o.s):'-'))])"
+   },
+   {
+    "wait": 7
+   },
+   {
+    "js": "JSON.stringify(['B sees A',__g.state,__g.net.room?.code,__g.net.room?.phase,__g.net.room?.players.map(p=>p.name+(p.ride?'+ride':'')+(p.away?'-away':'')),__g.racers.map(r=>r.name+':'+(r.o?Math.round(r.o.s):'-'))])"
+   },
+   {
+    "js": "dispatchEvent(new KeyboardEvent('keydown',{code:'Escape'}));dispatchEvent(new KeyboardEvent('keyup',{code:'Escape'}));undefined"
+   },
+   {
+    "wait": 0.6
+   },
+   {
+    "on": "[data-a=exit]"
+   },
+   {
+    "js": "new Promise(r=>{const i=setInterval(()=>{try{if(window.__g&&(document.querySelector('[data-a=ride]'))){clearInterval(i);r('ok document.querySelector([data-a=ride])')}}catch(e){}},30);setTimeout(()=>{clearInterval(i);r('TIMEOUT document.querySelector([data-a=ride]) '+document.querySelector('#toast')?.textContent)},25000)})"
+   },
+   {
+    "js": "JSON.stringify(['B in lobby',__g.state,__g.net.room?.code,__g.net.room?.phase,__g.net.room?.players.map(p=>p.name+(p.ride?'+ride':'')+(p.away?'-away':'')),__g.racers.map(r=>r.name+':'+(r.o?Math.round(r.o.s):'-'))])"
+   },
+   {
+    "wait": 1.5
+   },
+   {
+    "on": "[data-a=ride]"
+   },
+   {
+    "js": "new Promise(r=>{const i=setInterval(()=>{try{if(window.__g&&(__g.raceT>0.3)){clearInterval(i);r('ok __g.raceT>0.3')}}catch(e){}},30);setTimeout(()=>{clearInterval(i);r('TIMEOUT __g.raceT>0.3 '+document.querySelector('#toast')?.textContent)},25000)})"
+   },
+   {
+    "js": "__g.auto();undefined"
+   },
+   {
+    "wait": 3
+   },
+   {
+    "js": "JSON.stringify(['B back',__g.state,__g.net.room?.code,__g.net.room?.phase,__g.net.room?.players.map(p=>p.name+(p.ride?'+ride':'')+(p.away?'-away':'')),__g.racers.map(r=>r.name+':'+(r.o?Math.round(r.o.s):'-'))])"
+   },
+   {
+    "wait": 1
+   },
+   {
+    "js": "JSON.stringify(['B end',__g.state,__g.net.room?.code,__g.net.room?.phase,__g.net.room?.players.map(p=>p.name+(p.ride?'+ride':'')+(p.away?'-away':'')),__g.racers.map(r=>r.name+':'+(r.o?Math.round(r.o.s):'-'))])"
+   }
+  ]
+ }
+]

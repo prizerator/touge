@@ -13,4 +13,4 @@ Three.js (MIT), PeerJS (MIT). Music: "Vending Machine Glow", "Rain on the Guardr
 - "metal crash 2 light.wav" by Halleck, CC BY 4.0, https://freesound.org/people/Halleck/sounds/121656
 
 ## Generated with ElevenLabs (elevenlabs.io)
-Exhaust bangs, blow-off valve, soup splat, nitro, traffic cone, rain, wind, thunder, night crickets.
+Exhaust bangs, blow-off valve, soup splat, nitro, traffic cone, rain, wind, thunder, night crickets, Japanese battle cries.

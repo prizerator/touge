@@ -1,0 +1,97 @@
+[
+ {
+  "name": "back-A",
+  "url": "http://touge.localhost:8700/?track=sakura&time=day&bots=0",
+  "touch": 1,
+  "w": 390,
+  "h": 800,
+  "steps": [
+   {
+    "js": "new Promise(r=>{const i=setInterval(()=>{try{if(window.__g&&(document.querySelector('[data-a=host]'))){clearInterval(i);r('ok document.querySelector([data-a=host])')}}catch(e){}},30);setTimeout(()=>{clearInterval(i);r('TIMEOUT document.querySelector([data-a=host]) '+document.querySelector('#toast')?.textContent)},25000)})"
+   },
+   {
+    "js": "dispatchEvent(new KeyboardEvent('keydown',{code:'KeyZ'}));undefined"
+   },
+   {
+    "on": "[data-a=host]"
+   },
+   {
+    "js": "new Promise(r=>{const i=setInterval(()=>{try{if(window.__g&&(__g.net.room)){clearInterval(i);r('ok __g.net.room')}}catch(e){}},30);setTimeout(()=>{clearInterval(i);r('TIMEOUT __g.net.room '+document.querySelector('#toast')?.textContent)},25000)})"
+   },
+   {
+    "wait": 1
+   },
+   {
+    "js": "sessionStorage.x=1;__g.net.room.code",
+    "save": "code"
+   },
+   {
+    "js": "location.href='http://touge.localhost:8700/robots.txt';undefined"
+   },
+   {
+    "wait": 9
+   },
+   {
+    "js": "history.back();undefined"
+   },
+   {
+    "wait": 1.5
+   },
+   {
+    "js": "new Promise(r=>{const i=setInterval(()=>{try{if(window.__g&&(__g.net.room&&__g.net.room.players.length===2)){clearInterval(i);r('ok __g.net.room&&__g.net.room.players.length===2')}}catch(e){}},30);setTimeout(()=>{clearInterval(i);r('TIMEOUT __g.net.room&&__g.net.room.players.length===2 '+document.querySelector('#toast')?.textContent)},30000)})"
+   },
+   {
+    "js": "JSON.stringify(['A returned',__g.state,__g.net.room?.code,__g.net.room?.phase,__g.net.room?.players.map(p=>p.name+(p.ride?'+ride':'')+(p.away?'-away':'')),__g.racers.map(r=>r.name+':'+(r.o?Math.round(r.o.s):'-'))])"
+   },
+   {
+    "wait": 1
+   },
+   {
+    "on": "[data-a=start]"
+   },
+   {
+    "js": "new Promise(r=>{const i=setInterval(()=>{try{if(window.__g&&(__g.raceT>0.3)){clearInterval(i);r('ok __g.raceT>0.3')}}catch(e){}},30);setTimeout(()=>{clearInterval(i);r('TIMEOUT __g.raceT>0.3 '+document.querySelector('#toast')?.textContent)},25000)})"
+   },
+   {
+    "js": "JSON.stringify(['A race',__g.state,__g.net.room?.code,__g.net.room?.phase,__g.net.room?.players.map(p=>p.name+(p.ride?'+ride':'')+(p.away?'-away':'')),__g.racers.map(r=>r.name+':'+(r.o?Math.round(r.o.s):'-'))])"
+   }
+  ]
+ },
+ {
+  "name": "back-B",
+  "url": "about:blank",
+  "steps": [
+   {
+    "need": "code",
+    "goto": "about:blank#"
+   },
+   {
+    "wait": 3
+   },
+   {
+    "js": "location.href='http://touge.localhost:8700/?room='+location.hash.slice(1);undefined"
+   },
+   {
+    "wait": 2.5
+   },
+   {
+    "js": "dispatchEvent(new KeyboardEvent('keydown',{code:'KeyZ'}));undefined"
+   },
+   {
+    "js": "'B sees: '+document.querySelector('#toast')?.textContent"
+   },
+   {
+    "js": "new Promise(r=>{const i=setInterval(()=>{try{if(window.__g&&(__g.net.room)){clearInterval(i);r('ok __g.net.room')}}catch(e){}},30);setTimeout(()=>{clearInterval(i);r('TIMEOUT __g.net.room '+document.querySelector('#toast')?.textContent)},40000)})"
+   },
+   {
+    "js": "JSON.stringify(['B joined',__g.state,__g.net.room?.code,__g.net.room?.phase,__g.net.room?.players.map(p=>p.name+(p.ride?'+ride':'')+(p.away?'-away':'')),__g.racers.map(r=>r.name+':'+(r.o?Math.round(r.o.s):'-'))])"
+   },
+   {
+    "js": "new Promise(r=>{const i=setInterval(()=>{try{if(window.__g&&(__g.raceT>0.3)){clearInterval(i);r('ok __g.raceT>0.3')}}catch(e){}},30);setTimeout(()=>{clearInterval(i);r('TIMEOUT __g.raceT>0.3 '+document.querySelector('#toast')?.textContent)},25000)})"
+   },
+   {
+    "js": "JSON.stringify(['B race',__g.state,__g.net.room?.code,__g.net.room?.phase,__g.net.room?.players.map(p=>p.name+(p.ride?'+ride':'')+(p.away?'-away':'')),__g.racers.map(r=>r.name+':'+(r.o?Math.round(r.o.s):'-'))])"
+   }
+  ]
+ }
+]

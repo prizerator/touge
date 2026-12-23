@@ -11,15 +11,22 @@ const nums = (o) => { const r = {}; for (const k of ['time', 'score', 'clean', '
 function safe(m) {
   switch (m?.t) {
     case 'hi': return { t: 'hi', id: m.id | 0 }; case 'pong': return { t: 'pong', a: +m.a || 0, now: +m.now || 0 }; case 'end': return { t: 'end' }; case 'bye': return { t: 'bye' }; case 'left': return { t: 'left', id: m.id | 0 }; case 'err': return { t: 'err', m: str(m.m, 60) };
-    case 'room': return Array.isArray(m.players) ? { t: 'room', code: str(m.code, 6), host: m.host | 0, set: cleanSet(m.set), phase: m.phase === 'race' ? 'race' : 'lobby', players: m.players.slice(0, 4).map((p) => ({ id: p.id | 0, name: str(p.name, 14), cfg: cleanCfg(p.cfg), res: p.res ? nums(p.res) : null, away: !!p.away, where: WHERE.includes(p.where) ? p.where : '' })) } : null;
-    case 'go': return Array.isArray(m.order) ? { t: 'go', at: +m.at || 0, set: cleanSet(m.set), order: m.order.slice(0, 4).map((x) => x | 0) } : null;
+    case 'room': return Array.isArray(m.players) ? { t: 'room', code: str(m.code, 6), host: m.host | 0, set: cleanSet(m.set), phase: m.phase === 'race' ? 'race' : 'lobby', players: m.players.slice(0, 4).map((p) => ({ id: p.id | 0, name: str(p.name, 14), cfg: cleanCfg(p.cfg), res: p.res ? nums(p.res) : null, away: !!p.away, where: WHERE.includes(p.where) ? p.where : '', ride: !!p.ride })) } : null;
+    case 'go': return Array.isArray(m.order) ? { t: 'go', at: +m.at || 0, n: +m.n || 0, set: cleanSet(m.set), order: m.order.slice(0, 4).map((x) => x | 0) } : null;
     case 's': return Array.isArray(m.d) && m.d.length <= 24 && m.d.every(Number.isFinite) ? { t: 's', id: m.id | 0, d: m.d } : null;
     case 'ev': return { t: 'ev', id: m.id | 0, k: str(m.k, 8), a: +m.a || 0, b: +m.b || 0, c: +m.c || 0 };
   }
   return null;
 }
 export class Net {
-  constructor(on) { this.on = on; this.id = 0; this.room = null; this.off = 0; this.rtt = 999; this.out = null; this.stop = null; this.p2p = false; const k = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (v) => v.toString(16)).join(''); try { this.key = sessionStorage.tougeKey ||= k(); } catch { this.key = k(); } addEventListener('pagehide', () => { if (this.room) this.send({ t: 'leave' }); this.close(); }); }
+  constructor(on) { this.on = on; this.id = 0; this.room = null; this.off = 0; this.rtt = 999; this.out = null; this.stop = null; this.p2p = false; const k = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (v) => v.toString(16)).join(''); try { this.key = sessionStorage.tougeKey ||= k(); } catch { this.key = k(); } this.tk = 0;
+    // хозяин не прощается: телефон мог выгрузить вкладку, пока отправляли ссылку, — после возвращения комната откроется с тем же кодом
+    addEventListener('pagehide', () => { if (this.room && this.guestOf) this.send({ t: 'leave' }); this.quiet = !this.guestOf; this.close(); }); addEventListener('pageshow', (e) => { if (e.persisted) location.reload(); });
+    let hid = 0; addEventListener('visibilitychange', () => { if (document.hidden) { hid = Date.now(); return; } if (hid && Date.now() - hid > 8000) this.wake(); hid = 0; }); addEventListener('online', () => this.wake()); }
+  // вернулись на вкладку: связь с сервером знакомств могла тихо умереть — поднимаем заново, друзья в комнате при этом не отключаются
+  wake() { const p = this.hp; if (!p || p.destroyed) return; try { if (!p.disconnected) p.disconnect(); } catch {} setTimeout(() => { if (!p.destroyed && p.disconnected) try { p.reconnect(); } catch {} }, 300); }
+  saved() { try { const h = JSON.parse(sessionStorage.tougeHost || 'null'); return h && /^[A-Z]{6}$/.test(h.code) && Date.now() - h.at < 36e5 * 3 ? h : null; } catch { return null; } }
+  keep() { try { if (this.hc && this.room && !this.guestOf) sessionStorage.tougeHost = JSON.stringify({ ...this.hc, set: this.room.set, at: Date.now() }); } catch {} }
   // в какой комнате были гостем: после обновления страницы вкладка сама вернётся туда
   stay(code) { try { if (code) sessionStorage.tougeRoom = code; else delete sessionStorage.tougeRoom; } catch {} }
   got(raw) {
@@ -27,17 +34,20 @@ export class Net {
     if (m.t === 'hi') { this.id = m.id; this.rtt = 999; this.ok?.(); this.ping(); clearInterval(this.pt); let tk = performance.now(); this.pt = setInterval(() => { const n = performance.now(); if (n - tk > 6000) this.seen = n; /* сама вкладка спала — это не обрыв */ tk = n; this.ping(); if (n - this.seen > 12000) this.lost(); }, 2000); return; }
     if (m.t === 'bye') { if (this.guestOf) { this.guestOf = ''; this.lost(); } return; } /* хозяин закрыл комнату сам: ждать некого */
     if (m.t === 'pong') { const r = performance.now() - m.a; if (r < this.rtt * 1.2 + 5) { this.rtt = r; this.off = m.now + r / 2 - performance.now(); } else this.rtt *= 1.05; return; }
-    if (m.t === 'room') this.room = m; this.on(m);
+    if (m.t === 'room') { this.room = m; this.keep(); } this.on(m);
   }
   // code пустой — открыть свою комнату
-  async open(code, me) {
-    this.close(); this.me = me; const go = (code) => this.send({ t: 'join', code, key: this.key, ...me });
-    try { await lib(); if (code) await this.enter(code); else await this.host(); this.p2p = true; this.guestOf = code || ''; } catch (e) { this.close(); if (!LOCAL) throw e; this.p2p = false; try { await this.lan(); } catch { throw e; } }
-    go(code); this.stay(code);
+  async open(code, me, old = null) {
+    this.close(); this.me = me; this.guestOf = code || ''; if (!old) this.forget(); const tk = ++this.tk; this.old = old; const go = (code) => this.send({ t: 'join', code, key: this.key, ...me });
+    try { await lib(); if (code) await this.enter(code); else await this.host(); this.p2p = true; this.guestOf = code || ''; } catch (e) { if (tk !== this.tk) throw fail('stop', ''); this.close(); if (!LOCAL || old || e.why === 'stop') throw e; this.p2p = false; try { await this.lan(); } catch { throw e; } }
+    if (tk !== this.tk) throw fail('stop', ''); go(code); this.stay(code);
   }
-  peer(id) { return new Promise((ok, no) => { const p = new Peer(id, { debug: 0, config: ICE }), t = setTimeout(() => { p.destroy(); no(fail('server', 'No answer from the connection server')); }, 12000); p.on('open', () => { clearTimeout(t); ok(p); }); p.on('error', (e) => { clearTimeout(t); no(e); }); p.on('disconnected', () => setTimeout(() => { if (!p.destroyed && p.disconnected) try { p.reconnect(); } catch {} }, 2000)); }); }
+  forget() { try { delete sessionStorage.tougeHost; } catch {} this.hc = null; }
+  cancel() { this.tk++; this.close(); }
+  peer(id, token) { return new Promise((ok, no) => { const p = new Peer(id, { debug: 0, config: ICE, ...(token ? { token } : {}) }), t = setTimeout(() => { p.destroy(); no(fail('server', 'No answer from the connection server')); }, 12000); p.on('open', () => { clearTimeout(t); ok(p); }); p.on('error', (e) => { clearTimeout(t); no(e); }); p.on('disconnected', () => setTimeout(() => { if (!p.destroyed && p.disconnected) try { p.reconnect(); } catch {} }, 2000)); }); }
   async host() {
-    let p, code; for (let i = 0; !p; i++) { code = newCode(); try { p = await this.peer(PRE + code); } catch (e) { if (e.type !== 'unavailable-id' || i > 3) throw e; } }
+    let p, code, token; const old = this.old; for (let i = 0; !p; i++) { code = old ? old.code : newCode(); token = old ? old.token : newCode() + newCode(); try { p = await this.peer(PRE + code, token); } catch (e) { if (e.type !== 'unavailable-id' || i > (old ? 20 : 3)) throw e; if (old) await new Promise((r) => setTimeout(r, 3000)); } }
+    this.hp = p; this.hc = { code, token };
     const hub = makeHub(code), G = new Map(), me = hub.connect((s) => queueMicrotask(() => this.out && this.got(s)));
     this.out = (s) => me.recv(s);
     const drop = (g) => { if (g.dead) return; g.dead = true; G.delete(g.id); g.c?.close(); g.ctl?.close(); g.st?.close(); };
@@ -47,12 +57,13 @@ export class Net {
       d.on('open', () => { g.c = hub.connect((s, t) => { if (t === 's' && g.st?.open && Math.random() < 0.25 && g.ctl.open && (g.ctl.dataChannel?.bufferedAmount || 0) < 4000) g.ctl.send(s); const q = t === 's' && g.st?.open ? g.st : g.ctl; if (!q.open || (t === 's' && (q.dataChannel?.bufferedAmount || 0) > 20000)) return; q.send(s); }); }); d.on('close', () => drop(g));
     });
     let tk = performance.now(); const w = setInterval(() => { const n = performance.now(); if (n - tk > 8000) for (const g of G.values()) g.seen = n; tk = n; for (const g of G.values()) if (n - g.seen > 30000) drop(g); }, 3000);
-    this.stop = () => { clearInterval(w); for (const g of G.values()) try { if (g.ctl?.open) g.ctl.send('{"t":"bye"}'); } catch {} setTimeout(() => { for (const g of [...G.values()]) drop(g); p.destroy(); }, 400); };
+    this.stop = () => { clearInterval(w); this.hp = null; const quiet = this.quiet; if (!quiet) for (const g of G.values()) try { if (g.ctl?.open) g.ctl.send('{"t":"bye"}'); } catch {} const end = () => { for (const g of [...G.values()]) drop(g); p.destroy(); }; if (quiet) end(); else setTimeout(end, 400); };
     this.got(JSON.stringify({ t: 'hi', id: me.id }));
   }
   // две попытки: первая часто срывается, пока сети узнают друг друга
   async enter(code) {
-    for (let i = 1; ; i++) try { return await this.guest(code); } catch (e) { const s = this.stop; this.stop = this.out = null; s?.(); if (i >= 2) throw e; this.on({ t: 'try', n: i + 1 }); await new Promise((r) => setTimeout(r, 1200)); }
+    // «комнаты нет» — чаще всего хозяин ещё в мессенджере и его вкладка спит: ждём до двух минут
+    const tk = this.tk, end = performance.now() + 120000; for (let i = 1, bad = 0; ; i++) try { return await this.guest(code); } catch (e) { if (tk !== this.tk) throw fail('stop', ''); const s = this.stop; this.stop = this.out = null; s?.(); const none = e.why === 'room'; if (none ? performance.now() > end : ++bad >= 2) throw e; this.on({ t: none ? 'wait' : 'try', n: i + 1 }); await new Promise((r) => setTimeout(r, none ? 2500 : 1200)); if (tk !== this.tk) throw fail('stop', ''); }
   }
   async guest(code) {
     const p = await this.peer(); let up = false; this.gp = p; this.stop = () => { if (this.gp === p) this.gp = null; p.destroy(); };
@@ -70,15 +81,15 @@ export class Net {
   async lost() {
     const had = this.room, code = this.guestOf, me = this.me, off = this.off; if (this.back) return; this.close(); if (!had) return; if (!this.p2p || !code) { this.stay(''); return this.on({ t: 'lost' }); }
     const my = this.back = {}; this.room = had; this.off = off; this.on({ t: 'cut' });
-    for (let i = 0, end = performance.now() + 40000; performance.now() < end && this.back === my; i++) {
-      try { await this.guest(code); if (this.back !== my) return; this.back = null; this.send({ t: 'join', code, key: this.key, re: 1, ...me }); this.on({ t: 'back' }); return; } catch (e) { const s = this.stop; this.stop = this.out = null; s?.(); if (this.back !== my) return; if (e.why === 'room' && i > 2) break; await new Promise((r) => setTimeout(r, 1500)); }
+    for (let i = 0, end = performance.now() + 180000; performance.now() < end && this.back === my; i++) {
+      try { await this.guest(code); if (this.back !== my) return; this.back = null; this.send({ t: 'join', code, key: this.key, re: 1, ...me }); this.on({ t: 'back' }); return; } catch (e) { const s = this.stop; this.stop = this.out = null; s?.(); if (this.back !== my) return; await new Promise((r) => setTimeout(r, i < 10 ? 1500 : 3000)); }
     }
     if (this.back === my) { this.back = null; this.room = null; this.stay(''); this.on({ t: 'lost' }); }
   }
   ping() { this.send({ t: 'ping', a: performance.now() }); }
   now() { return performance.now() + this.off; }
   send(m) { this.out?.(JSON.stringify(m), m.t); }
-  leave() { this.stay(''); this.send({ t: 'leave' }); this.close(); }
+  leave() { this.tk++; this.stay(''); this.forget(); this.send({ t: 'leave' }); this.close(); }
   link() { return (this.p2p && LOCAL ? SITE : location.origin + location.pathname) + '?room=' + this.room.code; }
 }
 // d: [bot, t, x, y, z, yaw, pitch, roll, vx, vz, steer, wheel, slip, flags, f, r, l, rt, s, score, beta, wreck, flame, стороны ударов]

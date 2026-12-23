@@ -1,6 +1,6 @@
 // Мир: собирает небо, рельеф, дорогу, реквизит, растительность, погоду; управляет настроением и светом.
 import * as THREE from 'three';
-import { Ctx, roadIndex, shared, Geo, PRIM, M4 } from './world/util.js';
+import { Ctx, roadIndex, shared, Geo, PRIM, M4, PHONE } from './world/util.js';
 import { analyze, buildTerrain, biomeUniforms } from './world/terrain.js';
 import { buildSky } from './world/sky.js';
 import { buildRoad, buildRails } from './world/road.js';
@@ -49,7 +49,7 @@ export function createWorld(scene, renderer, track, opt = {}) {
   const propMat = ctx.toon('prop', { vertexColors: true, map: shared('signs' + track.id, () => signAtlas(track)), alphaTest: 0.5, side: THREE.DoubleSide }, { vPars: 'attribute float aEmit;varying float vEm;', vEnd: 'vEm=aEmit;', fPars: 'varying float vEm;', color: 'gEmit=vEm;diffuseColor.rgb*=.86+.28*texture2D(uNoise,vec2(vWP.x+vWP.z,vWP.y*1.4)/3.3).r;diffuseColor.rgb=mix(diffuseColor.rgb,SNOWC,uSnow*smoothstep(.55,.85,wN.y)*step(gEmit,.5))*(1.-uWet*.2);', out: 'outgoingLight+=diffuseColor.rgb*gEmit*(.1+uNightK*1.05);' });
   const rails = buildRails(ctx, group, track, propMat), props = buildProps(ctx, group, track, A, road, propMat, plan), veg = buildVeg(ctx, group, track, A, bu, road), wx = buildWeather(ctx, group, track), train = buildTrain(ctx, group, track, A, propMat), extra = [track.pts.some((p) => p.br) && buildDream(ctx, group, track, A, propMat), track.style === 'circuit' && buildCircuit(ctx, group, track, A, road, propMat)].filter(Boolean);
 
-  const sun = new THREE.DirectionalLight('#fff', 3), hemi = new THREE.HemisphereLight('#fff', '#888', 1.5), SZ = low ? 26 : 34, MAP = low ? 1024 : 2048; sun.castShadow = true; sun.shadow.mapSize.set(MAP, MAP);
+  const sun = new THREE.DirectionalLight('#fff', 3), hemi = new THREE.HemisphereLight('#fff', '#888', 1.5), SZ = low ? 26 : 34, MAP = low || PHONE ? 1024 : 2048; sun.castShadow = true; sun.shadow.mapSize.set(MAP, MAP);
   Object.assign(sun.shadow.camera, { left: -SZ, right: SZ, top: SZ, bottom: -SZ, near: 1, far: 230 }); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; sun.shadow.camera.updateProjectionMatrix(); group.add(sun, sun.target, hemi); scene.add(group);
 
   let time = 'day', weather = 'clear', wind = 1, flashT = 0, nextBolt = 5, baseSun = 1, baseHemi = 1, t = 0, fi = 0, lampTick = 0, see = 0, first = true, wasRain = false, nextMet = 4; const L = new THREE.Vector3(), Lx = new THREE.Vector3(), Ly = new THREE.Vector3(), c = new THREE.Vector3(), pc = new THREE.Vector3(), vel = new THREE.Vector3(), fwd = new THREE.Vector3(), g1 = new THREE.Color(), q = new THREE.Color();

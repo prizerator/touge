@@ -1,1 +1,106 @@
-[{"name": "host-A", "url": "http://touge.localhost:8700/?track=sakura&time=day&bots=0", "steps": [{"js": "new Promise(r=>{const i=setInterval(()=>{try{if(window.__g&&(document.querySelector('[data-a=host]'))){clearInterval(i);r('ok document.querySelector([data-a=host])')}}catch(e){}},30);setTimeout(()=>{clearInterval(i);r('TIMEOUT document.querySelector([data-a=host]) '+document.querySelector('#toast')?.textContent)},30000)})"}, {"js": "dispatchEvent(new KeyboardEvent('keydown',{code:'KeyZ'}));undefined"}, {"on": "[data-a=host]"}, {"js": "new Promise(r=>{const i=setInterval(()=>{try{if(window.__g&&(__g.net.room)){clearInterval(i);r('ok __g.net.room')}}catch(e){}},30);setTimeout(()=>{clearInterval(i);r('TIMEOUT __g.net.room '+document.querySelector('#toast')?.textContent)},30000)})"}, {"js": "__g.net.room.code", "save": "code"}, {"js": "new Promise(r=>{const i=setInterval(()=>{try{if(window.__g&&(__g.net.room.players.length===2)){clearInterval(i);r('ok __g.net.room.players.length===2')}}catch(e){}},30);setTimeout(()=>{clearInterval(i);r('TIMEOUT __g.net.room.players.length===2 '+document.querySelector('#toast')?.textContent)},30000)})"}, {"wait": 0.5}, {"on": "[data-a=start]"}, {"js": "new Promise(r=>{const i=setInterval(()=>{try{if(window.__g&&(__g.raceT>0.3)){clearInterval(i);r('ok __g.raceT>0.3')}}catch(e){}},30);setTimeout(()=>{clearInterval(i);r('TIMEOUT __g.raceT>0.3 '+document.querySelector('#toast')?.textContent)},22000)})"}, {"js": "__g.auto();undefined"}, {"wait": 2}, {"js": "location.href='about:blank';undefined"}]}, {"name": "host-B", "url": "about:blank", "steps": [{"need": "code", "goto": "http://touge.localhost:8700/?room="}, {"js": "dispatchEvent(new KeyboardEvent('keydown',{code:'KeyZ'}));undefined"}, {"js": "new Promise(r=>{const i=setInterval(()=>{try{if(window.__g&&(__g.net.room&&document.querySelector('[data-a=garage]'))){clearInterval(i);r('ok __g.net.room&&document.querySelector([d')}}catch(e){}},30);setTimeout(()=>{clearInterval(i);r('TIMEOUT __g.net.room&&document.querySelector([data-a=garage]) '+document.querySelector('#toast')?.textContent)},40000)})"}, {"js": "new Promise(r=>{const i=setInterval(()=>{try{if(window.__g&&(__g.raceT>0.3)){clearInterval(i);r('ok __g.raceT>0.3')}}catch(e){}},30);setTimeout(()=>{clearInterval(i);r('TIMEOUT __g.raceT>0.3 '+document.querySelector('#toast')?.textContent)},22000)})"}, {"js": "__g.auto();undefined"}, {"js": "new Promise(r=>{const i=setInterval(()=>{try{if(window.__g&&(document.querySelector('[data-a=solo]'))){clearInterval(i);r('ok document.querySelector([data-a=solo])')}}catch(e){}},30);setTimeout(()=>{clearInterval(i);r('TIMEOUT document.querySelector([data-a=solo]) '+document.querySelector('#toast')?.textContent)},30000)})"}, {"js": "'message: '+document.querySelector('#toast').textContent"}, {"wait": 1}, {"on": "[data-a=solo]"}, {"js": "new Promise(r=>{const i=setInterval(()=>{try{if(window.__g&&(__g.raceT>0.3&&__g.raceT<5)){clearInterval(i);r('ok __g.raceT>0.3&&__g.raceT<5')}}catch(e){}},30);setTimeout(()=>{clearInterval(i);r('TIMEOUT __g.raceT>0.3&&__g.raceT<5 '+document.querySelector('#toast')?.textContent)},12000)})"}, {"js": "JSON.stringify([Date.now()%100000,'T',+__g.raceT.toFixed(2),'id',__g.net.id,__g.racers.map(r=>r.name+':'+(r.o?Math.round(r.o.s):'-')+(r.away?'AWAY':''))])"}]}]
+[
+ {
+  "name": "host-A",
+  "url": "http://touge.localhost:8700/?track=sakura&time=day&bots=0",
+  "steps": [
+   {
+    "js": "new Promise(r=>{const i=setInterval(()=>{try{if(window.__g&&(document.querySelector('[data-a=host]'))){clearInterval(i);r('ok document.querySelector([data-a=host])')}}catch(e){}},30);setTimeout(()=>{clearInterval(i);r('TIMEOUT document.querySelector([data-a=host]) '+document.querySelector('#toast')?.textContent)},30000)})"
+   },
+   {
+    "js": "dispatchEvent(new KeyboardEvent('keydown',{code:'KeyZ'}));undefined"
+   },
+   {
+    "on": "[data-a=host]"
+   },
+   {
+    "js": "new Promise(r=>{const i=setInterval(()=>{try{if(window.__g&&(__g.net.room)){clearInterval(i);r('ok __g.net.room')}}catch(e){}},30);setTimeout(()=>{clearInterval(i);r('TIMEOUT __g.net.room '+document.querySelector('#toast')?.textContent)},30000)})"
+   },
+   {
+    "js": "__g.net.room.code",
+    "save": "code"
+   },
+   {
+    "js": "new Promise(r=>{const i=setInterval(()=>{try{if(window.__g&&(__g.net.room.players.length===2)){clearInterval(i);r('ok __g.net.room.players.length===2')}}catch(e){}},30);setTimeout(()=>{clearInterval(i);r('TIMEOUT __g.net.room.players.length===2 '+document.querySelector('#toast')?.textContent)},30000)})"
+   },
+   {
+    "wait": 0.5
+   },
+   {
+    "on": "[data-a=start]"
+   },
+   {
+    "js": "new Promise(r=>{const i=setInterval(()=>{try{if(window.__g&&(__g.raceT>0.3)){clearInterval(i);r('ok __g.raceT>0.3')}}catch(e){}},30);setTimeout(()=>{clearInterval(i);r('TIMEOUT __g.raceT>0.3 '+document.querySelector('#toast')?.textContent)},22000)})"
+   },
+   {
+    "js": "__g.auto();undefined"
+   },
+   {
+    "wait": 2
+   },
+   {
+    "js": "location.href='about:blank';undefined"
+   }
+  ]
+ },
+ {
+  "name": "host-B",
+  "url": "about:blank",
+  "steps": [
+   {
+    "need": "code",
+    "goto": "http://touge.localhost:8700/?room="
+   },
+   {
+    "js": "dispatchEvent(new KeyboardEvent('keydown',{code:'KeyZ'}));undefined"
+   },
+   {
+    "js": "new Promise(r=>{const i=setInterval(()=>{try{if(window.__g&&(__g.net.room&&document.querySelector('[data-a=garage]'))){clearInterval(i);r('ok __g.net.room&&document.querySelector([d')}}catch(e){}},30);setTimeout(()=>{clearInterval(i);r('TIMEOUT __g.net.room&&document.querySelector([data-a=garage]) '+document.querySelector('#toast')?.textContent)},40000)})"
+   },
+   {
+    "js": "new Promise(r=>{const i=setInterval(()=>{try{if(window.__g&&(__g.raceT>0.3)){clearInterval(i);r('ok __g.raceT>0.3')}}catch(e){}},30);setTimeout(()=>{clearInterval(i);r('TIMEOUT __g.raceT>0.3 '+document.querySelector('#toast')?.textContent)},22000)})"
+   },
+   {
+    "js": "__g.auto();undefined"
+   },
+   {
+    "wait": 4
+   },
+   {
+    "js": "'message: '+document.querySelector('#toast').textContent+' '+__g.state"
+   },
+   {
+    "js": "dispatchEvent(new KeyboardEvent('keydown',{code:'Escape'}));dispatchEvent(new KeyboardEvent('keyup',{code:'Escape'}));undefined"
+   },
+   {
+    "wait": 0.6
+   },
+   {
+    "on": "[data-a=exit]"
+   },
+   {
+    "wait": 3
+   },
+   {
+    "js": "'after exit: '+__g.state+' '+document.querySelector('#menu').innerText.replace(/\\s+/g,' ').slice(0,120)"
+   },
+   {
+    "js": "'can leave: '+[...document.querySelectorAll('[data-a]')].filter(e=>e.offsetWidth).map(e=>e.dataset.a).join()"
+   },
+   {
+    "on": "[data-a=exit]"
+   },
+   {
+    "wait": 2
+   },
+   {
+    "on": "[data-a=exit]"
+   },
+   {
+    "wait": 2
+   },
+   {
+    "js": "'end: '+__g.state+' room '+!!__g.net.room+' drive '+!!document.querySelector('[data-a=solo]')"
+   }
+  ]
+ }
+]

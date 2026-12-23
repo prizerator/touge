@@ -55,8 +55,8 @@ export const snd = {
   splat(g = 1) { if (!ctx || g < 0.02 || play('splat', 0.9 * g, 0.92 + Math.random() * 0.16)) return; burst(700, 0.6, 0.22, 0.8 * g, 'lowpass', 140); burst(2200, 1, 0.12, 0.3 * g); },
   stab() { if (!ctx) return; tone(900, 0.07, 0.3, 'square', 180); burst(3800, 0.7, 1.1, 0.5, 'bandpass', 900); tone(120, 0.18, 0.4, 'sine', 50); },
   thunk(g = 1) { if (!ctx) return; for (let i = 0; i < 4; i++) { tone(210 + i * 35, 0.13, 0.4 * g, 'triangle', 90, sfx, i * 0.045); } burst(1500, 1.2, 0.16, 0.6 * g, 'bandpass', 500); tone(70, 0.25, 0.6 * g, 'sine', 38); },
-  // голос: sfx/yell_<бонус><номер>.m4a, пока файла нет — молча
-  yell(n, g = 1) { if (g > 0.03) play('yell_' + n, 0.95 * g, 0.97 + Math.random() * 0.06); },
+  // голос: sfx/yell/<кто>_<бонус><номер>.mp3, грузится при первом выкрике
+  yell(n, g = 1) { if (g <= 0.03 || !ctx) return; const go = () => play('y_' + n, 0.95 * g, 0.97 + Math.random() * 0.06); if (S['y_' + n]) return go(); fetch(`sfx/yell/${n}.mp3`).then((r) => r.arrayBuffer()).then((b) => ctx.decodeAudioData(b)).then((b) => { S['y_' + n] = b; go(); }).catch(() => {}); },
   nori() { if (!ctx) return; burst(1100, 1.4, 0.35, 0.45, 'bandpass', 380); },
   nitro() { if (!ctx || play('nitro', 0.7)) return; burst(1200, 0.5, 1.6, 0.6, 'bandpass', 4200); },
   cone() { if (!ctx || play('cone', 0.7, 0.85 + Math.random() * 0.3)) return; burst(500, 1.2, 0.09, 0.5, 'lowpass', 160); tone(190, 0.1, 0.3, 'square', 90); },

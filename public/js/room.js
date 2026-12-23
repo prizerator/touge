@@ -12,7 +12,7 @@ export function makeHub(only = '') {
   const rooms = new Map(); let nid = 1;
   const send = (c, m) => c.out(JSON.stringify(m), m.t);
   const cast = (room, m, not) => { const s = JSON.stringify(m); for (const c of room.cs) if (c !== not) c.out(s, m.t); };
-  const info = (room) => ({ t: 'room', code: room.code, host: room.host, set: room.set, phase: room.phase, players: room.cs.map((c) => ({ id: c.id, name: c.name, cfg: c.cfg, res: c.res, away: !!c.away, where: c.where || '' })) });
+  const info = (room) => ({ t: 'room', code: room.code, host: room.host, set: room.set, phase: room.phase, players: room.cs.map((c) => ({ id: c.id, name: c.name, cfg: c.cfg, res: c.res, away: !!c.away, where: c.where || '', ride: !!(c.racing && !c.res) })) });
   function endCheck(room) {
     if (room.phase === 'race' && room.cs.some((c) => c.away && c.racing && !c.res) && room.cs.every((c) => c.res || !c.racing || c.away)) { room.slow ||= setTimeout(() => { room.slow = null; if (room.phase !== 'race') return; for (const c of room.cs) if (c.away && c.racing && !c.res) c.res = { time: 0, score: 0, falls: 0, best: 0, dnf: true }; endCheck(room); }, 10000); return; }
     if (room.phase === 'race' && room.cs.length && room.cs.every((c) => c.res || !c.racing)) { room.phase = 'lobby'; clearTimeout(room.timer); room.timer = null; cast(room, { t: 'end' }); cast(room, info(room)); } }
@@ -42,6 +42,8 @@ export function makeHub(only = '') {
         case 'me': c.name = str(m.name, 14) || c.name; c.cfg = cleanCfg(m.cfg); if (room) cast(room, info(room)); break;
         case 'set': if (room && room.host === c.id && room.phase === 'lobby') { room.set = cleanSet(m.set); cast(room, info(room)); } break;
         case 'start': if (room && room.host === c.id && room.phase === 'lobby') { room.phase = 'race'; for (const x of room.cs) { x.res = null; x.racing = true; } cast(room, info(room)); cast(room, room.go = { t: 'go', at: Date.now() + 6500, set: room.set, order: room.cs.map((x) => x.id) }); } break;
+        // спокойная прогулка: войти (и вернуться) можно в любой момент
+        case 'ride': if (room && room.phase === 'race' && room.set.mode === 'chill' && !(c.racing && !c.res)) { c.res = null; c.racing = true; room.go = { ...room.go, order: room.cs.filter((x) => x.racing && !x.res).map((x) => x.id) }; cast(room, info(room)); send(c, { ...room.go, n: Date.now() }); } break;
         case 's': if (room && Array.isArray(m.d) && m.d.length <= 24 && m.d.every(Number.isFinite)) cast(room, { t: 's', id: c.id, d: m.d }, c); break;
         case 'ev': if (room) cast(room, { t: 'ev', id: c.id, k: str(m.k, 8), a: +m.a || 0, b: +m.b || 0, c: +m.c || 0 }, c); break;
         case 'fin': if (room && room.phase === 'race' && !c.res) { c.res = { time: +m.time || 0, score: +m.score || 0, clean: Math.max(0, Math.min(800, +m.clean || 0)), falls: m.falls | 0, best: +m.best || 0, dnf: !!m.dnf }; cast(room, info(room)); endCheck(room);

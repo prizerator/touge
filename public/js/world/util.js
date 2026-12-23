@@ -1,6 +1,7 @@
 // Общее для мира: случайные числа, текстура шума, общие uniform'ы, туман, тун-материал, сборщик геометрии.
 import * as THREE from 'three';
 
+export const PHONE = document.body.classList.contains('touch'); // телефон: тени и сглаживание скромнее
 export function rng(seed) { let a = (seed * 2654435761) >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 export const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 export const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
