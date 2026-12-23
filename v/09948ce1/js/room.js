@@ -5,7 +5,7 @@ export const str = (s, n) => String(s ?? '').replace(/[<>&"]/g, '').slice(0, n);
 const TR = ['sakura', 'momiji', 'yuki', 'ring', 'garage'], TM = ['day', 'sunset', 'night', 'dawn'], WE = ['clear', 'rain', 'fog', 'snow', 'storm'];
 export const WHERE = ['', 'room', 'garage', 'race', 'results'];
 const pick = (v, a) => (a.includes(v) ? v : a[0]);
-export const cleanSet = (s = {}) => ({ track: pick(s.track, TR), time: pick(s.time, TM), weather: pick(s.weather, WE), bots: Math.max(0, Math.min(3, s.bots | 0)), mode: pick(s.mode, ['race', 'chill']) });
+export const cleanSet = (s = {}) => ({ track: pick(s.track, TR), time: pick(s.time, TM), weather: pick(s.weather, WE), bots: Math.max(0, Math.min(3, s.bots | 0)), mode: pick(s.mode, ['race', 'chill', 'hard']) });
 export const cleanCfg = (c) => { const o = {}; if (c && typeof c === 'object') for (const k of Object.keys(c).slice(0, 24)) { const v = c[k]; if (typeof v === 'number' || typeof v === 'boolean') o[str(k, 12)] = v; else if (typeof v === 'string') o[str(k, 12)] = str(v, 24); } return o; };
 // only — код единственной комнаты (хозяин в браузере); out(строка, тип) — как отправить этому игроку
 export function makeHub(only = '') {

@@ -1,6 +1,9 @@
 // Трасса: чистая математика без three.js — работает и в браузере, и в node-тестах.
 // Курс th: 0 = к -Z, плюс = вправо. Долина всегда в сторону +X, гора — в сторону -X.
 export const STEP = 2, CELL = 5;
+// насыпь туннеля: a — вбок от оси; одна форма для картинки и для физики
+export const MOUND = { wide: 14, top: 8.6 };
+export function moundY(p, l, ground) { const a = Math.abs(l), k = smooth(p.hw * 0.7, p.hw + MOUND.wide, a), y = (p.y + MOUND.top) * (1 - k) + (ground - 0.6) * k; return a > p.hw + 4 ? Math.max(y, ground - 0.25) : y; }
 
 // третий признак: 'br' — мост в облаках, 'hx' — спираль на опорах (витки друг над другом)
 const S = (l, b) => ['s', l, 0, b], T = (r, d, b) => ['t', r, d, b];
@@ -38,7 +41,8 @@ export function noise2(x, y, s = 0) {
 }
 export const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-export function createTrack(id) {
+// hard — усиленный режим: дорога уже, ремонта больше
+export function createTrack(id, hard = false) {
   const def = TRACKS[id] || TRACKS.sakura;
   // 1. кривизна по длине, сглаженная (плавный вход в поворот)
   let k = []; const B = [], TN = [];
@@ -53,7 +57,7 @@ export function createTrack(id) {
   let x = 0, z = 0, y = 0, th = 0;
   for (let i = 0; i < n; i++) {
     const s = i * STEP, tight = Math.min(1, Math.abs(k[i]) * 32);
-    P.push({ i, s, x, y, z, th, k: k[i], br: B[i] || 0, tn: TN[i] || 0, hw: def.hw || (B[i] === 2 ? 7 : B[i] ? 6.4 : 5.6) + (B[i] ? 0.4 : 1.7) * tight, fx: Math.sin(th), fz: -Math.cos(th), rx: Math.cos(th), rz: Math.sin(th), side: { '-1': 'soft', 1: 'soft' }, grade: 0 });
+    P.push({ i, s, x, y, z, th, k: k[i], br: B[i] || 0, tn: TN[i] || 0, hw: (def.hw || (B[i] === 2 ? 7 : B[i] ? 6.4 : 5.6) + (B[i] ? 0.4 : 1.7) * tight) * (hard ? 0.93 : 1), fx: Math.sin(th), fz: -Math.cos(th), rx: Math.cos(th), rz: Math.sin(th), side: { '-1': 'soft', 1: 'soft' }, grade: 0 });
     const edge = smooth(0, 60, s) * smooth(0, 90, (n - i) * STEP);
     let u = 0; for (let j = -10; j <= 10; j++) u += B[i + j] ? 1 / 21 : 0; const g = def.grade * (0.35 + 0.65 * edge) * (1 + (0.45 * Math.sin(s / 95 + def.seed) + 0.25 * Math.sin(s / 37)) * (1 - u) + (B[i] === 1 ? -0.35 * u : 0.1 * u));
     P[i].grade = g; if (ring) { const q = ring.p[i]; Object.assign(P[i], { x: q.x, z: q.z, th: q.th, fx: Math.sin(q.th), fz: -Math.cos(q.th), rx: Math.cos(q.th), rz: Math.sin(q.th) }); continue; } th += k[i] * STEP; x += Math.sin(th) * STEP; z -= Math.cos(th) * STEP; y -= g * STEP;
@@ -117,15 +121,29 @@ export function createTrack(id) {
     const ex = x - q.x, ez = z - q.z, a2 = ex * q.fx + ez * q.fz, l2 = ex * q.rx + ez * q.rz, u = al * a2 < 0 ? al / (al - a2) : 0, w = 1 - u;
     return { i: bi, p, lat: lat * w + l2 * u, al, dist: Math.sqrt(best), s: p.s * w + q.s * u, roadY: p.y * w + q.y * u, hw: p.hw * w + q.hw * u, rx: p.rx * w + q.rx * u, rz: p.rz * w + q.rz * u, th: p.th + Math.atan2(Math.sin(q.th - p.th), Math.cos(q.th - p.th)) * u };
   }
-  function heightAt(x, z, pr) {
-    pr = pr || project(x, z); const over = Math.max(Math.abs(pr.lat), pr.dist > 12 ? pr.dist : 0) - pr.p.hw;
+  // насыпь над туннелем — твёрдая снаружи: рядом с ним и сверху по ней можно ехать и падать, но не сквозь неё
+  const TB = []; for (let i = 0; i < n; i++) if (P[i].tn) { if (!P[i - 1]?.tn) TB.push({ a: i, x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9 }); const b = TB[TB.length - 1], p = P[i], m = p.hw + MOUND.wide; b.b = i; b.x0 = Math.min(b.x0, p.x - m); b.x1 = Math.max(b.x1, p.x + m); b.z0 = Math.min(b.z0, p.z - m); b.z1 = Math.max(b.z1, p.z + m); }
+  function mound(x, z) { // высота насыпи в точке, край дороги под ней
+    for (const b of TB) { if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1) continue; let best = 1e9, p = null; for (let i = b.a; i <= b.b; i++) { const d = (P[i].x - x) ** 2 + (P[i].z - z) ** 2; if (d < best) { best = d; p = P[i]; } }
+      const dx = x - p.x, dz = z - p.z, l = dx * p.rx + dz * p.rz; if (Math.abs(dx * p.fx + dz * p.fz) > 1.6 || Math.abs(l) > p.hw + MOUND.wide) continue; return { y: moundY(p, l, terrainAt(x, z)), l: Math.abs(l), p }; }
+    return null;
+  }
+  const inTube = (m, y) => m.l < m.p.hw + 2.2 && y < m.p.y + 6.2; // внутри свода
+  // машина снаружи упёрлась в насыпь выше колёс
+  function moundHit(x, z, y, pr) { if (!TB.length || Math.abs(pr.lat) < pr.hw + 1.2) return false; const m = mound(x, z); return !!m && m.l > m.p.hw + 1.2 && !inTube(m, y) && m.y > y + 0.9; }
+  function heightAt(x, z, pr, y) {
+    const h = roadH(x, z, pr); if (!TB.length || y === undefined && !(pr && pr.p.tn)) return h; pr = pr || project(x, z); if (pr.p.tn && Math.abs(pr.lat) < pr.hw + 2.4 && !(y > pr.roadY + 6.2)) return h; if (!pr.p.tn && Math.abs(pr.lat) < pr.hw + 1.2 && Math.abs((y ?? h) - pr.roadY) < 3) return h;
+    const m = mound(x, z); return m && !(y !== undefined && inTube(m, y)) ? Math.max(h, m.y) : h;
+  }
+  function roadH(x, z, pr) {
+    pr = pr || project(x, z); const over = Math.max(Math.abs(pr.lat), pr.dist > 12 ? pr.dist : 0) - pr.hw;
     if (over <= 1.2 || over < 2.4 && /wall|guard/.test(pr.p.side?.[pr.lat > 0 ? 1 : -1])) return pr.roadY;
     const t = smooth(1.2, 4, over); return pr.roadY * (1 - t) + terrainAt(x, z) * t;
   }
-  const heightNear = (x, z, hint) => heightAt(x, z, project(x, z, hint)); // на спирали витки друг над другом: нужен свой
+  const heightNear = (x, z, hint, y) => heightAt(x, z, project(x, z, hint), y); // на спирали витки друг над другом: нужен свой
   // высота земли, как она нарисована (обочина и треугольники рельефа), — чтобы колёса стояли ровно на ней
   function seenAt(x, z, pr) {
-    pr = pr || project(x, z); const over = Math.max(Math.abs(pr.lat), pr.dist > 12 ? pr.dist : 0) - pr.p.hw, y = over < 4.1 ? heightAt(x, z, pr) : -1e9; if (over < 1.3 || over < 2.4 && pr.p.side[pr.lat > 0 ? 1 : -1] !== 'soft' && pr.p.side[pr.lat > 0 ? 1 : -1] !== 'open') return y;
+    pr = pr || project(x, z); const over = Math.max(Math.abs(pr.lat), pr.dist > 12 ? pr.dist : 0) - pr.hw, y = over < 4.1 ? heightAt(x, z, pr) : -1e9; if (over < 1.3 || over < 2.4 && pr.p.side[pr.lat > 0 ? 1 : -1] !== 'soft' && pr.p.side[pr.lat > 0 ? 1 : -1] !== 'open') return y;
     const u = Math.min(nx - 1.001, Math.max(0, (x - x0) / CELL)), v = Math.min(nz - 1.001, Math.max(0, (z - z0) / CELL)), i = u | 0, j = v | 0, fu = u - i, fv = v - j, q = j * nx + i, a = H[q], b = H[q + 1], c = H[q + nx], d = H[q + nx + 1];
     const t = Math.abs(a - d) < Math.abs(b - c) ? (fv > fu ? a + (c - a) * fv + (d - c) * fu : a + (b - a) * fu + (d - b) * fv) : fu + fv < 1 ? a + (b - a) * fu + (c - a) * fv : d + (c - d) * (1 - fu) + (b - d) * (1 - fv);
     return Math.max(y, t); // на обочине видно то, что выше: полотно или рельеф
@@ -147,8 +165,8 @@ export function createTrack(id) {
   for (const sd of [-1, 1]) for (let i = 0; i + 4 < n + (loop ? 1 : 0); i += 4) if (P[i].side[sd] === 'rail' && P[i + 3].side[sd] === 'rail') { rails.push({ id: rails.length, i0: i, i1: i + 4, sd, broken: false }); for (let j = i; j < i + 4; j++) P[j].rail = { ...(P[j].rail || {}), [sd]: rails.length - 1 }; }
     else for (let j = i; j < i + 4; j++) if (P[j].side[sd] === 'rail') P[j].side[sd] = 'open';
   // дорожные работы (перекрыта одна полоса) и коробки с бонусами — на спокойных участках, одинаково у всех игроков
-  const calm = (a, b) => { for (let i = a; i <= b; i++) if (Math.abs(P[i].k) > 0.017 || P[i].br || P[i].tn) return false; return true; }, works = [], boxes = [];
-  for (let i = 150; i < n - 170 && works.length < 2 && !loop; i++) if (calm(i - 5, i + 13) && hash(i * 1.7 + def.seed) < 0.3) { works.push({ i0: i, i1: i + 11, sd: hash(i * 5.3 + def.seed) < 0.5 ? 1 : -1 }); i += Math.floor(n / 4.2); }
+  const calm = (a, b) => { for (let i = a; i <= b; i++) if (Math.abs(P[i].k) > (hard ? 0.026 : 0.017) || P[i].br || P[i].tn) return false; return true; }, works = [], boxes = [];
+  for (let i = 150; i < n - 170 && works.length < (hard ? 5 : 2) && !loop; i++) if (calm(i - 5, i + 13) && hash(i * 1.7 + def.seed) < (hard ? 0.5 : 0.3)) { works.push({ i0: i, i1: i + 11, sd: hash(i * 5.3 + def.seed) < 0.5 ? 1 : -1 }); i += Math.floor(n / (hard ? 9 : 4.2)); }
   for (let i = loop ? 60 : 95; i < n - (loop ? 30 : 110); i++) if (Math.abs(P[i].k) < (loop ? 0.03 : 0.05) && P[i].br !== 2 && works.every((w) => i < w.i0 - 45 || i > w.i1 + 20)) { for (const l of [-2.1, 2.1]) boxes.push({ i, x: P[i].x + P[i].rx * l, y: P[i].y, z: P[i].z + P[i].rz * l }); i += loop ? 95 : 130; }
   // спираль: середина, верх, низ, радиус
   let helix = null; { const h0 = P.findIndex((p) => p.br === 2), H = []; for (let i = h0; i >= 0 && P[i]?.br === 2; i++) if (Math.abs(P[i].k) > 0.022) H.push(P[i]); if (H.length) { const m = H[H.length >> 1], r = 1 / Math.abs(m.k), s = Math.sign(m.k); helix = { x: m.x + m.rx * s * r, z: m.z + m.rz * s * r, r, top: H[0].y, low: H[H.length - 1].y }; } }
@@ -158,7 +176,7 @@ export function createTrack(id) {
   const TH = 6.4, keepTn = TN.some(Boolean) ? (v, hint) => { const q = project(v.x, v.z, hint), a = P[q.i]; if (!a.tn || Math.abs(q.lat) > q.hw + 6) return; const m = q.hw + 0.9, l = Math.min(m, Math.max(-m, q.lat)); if (l !== q.lat) { v.x += q.rx * (l - q.lat); v.z += q.rz * (l - q.lat); } v.y = Math.min(v.y, q.roadY + TH - 1.6 - 1.7 * (l / m) ** 2); } : null;
   // круги: те же точки ещё раз, с продолжением длины; миру отдаём один круг
   let view = null; if (loop) { P.push({ ...P[0], i: n, s: n * STEP }); view = P.slice(); for (let i = n + 1; i < M0 * loop + 70; i++) P.push({ ...P[i % M0], i, s: i * STEP }); n = P.length; }
-  const T = { helix, keepCam: keepCam || keepTn, tunnelH: TH, style: def.style || '', ceil: def.ceil || 0, slick: def.slick || 1, angle: def.angle || 1, box: bx, heightNear, works, boxes, id, name: def.name, biome: def.biome, seed: def.seed, pts: P, n, length: (n - 1) * STEP, startI: 14, finishI: loop ? M0 * loop + 14 : n - 45, laps: loop, lapN: M0, grid, rails, drop, project, heightAt, seenAt, terrainAt }; if (loop) T.view = { ...T, pts: view, n: M0 + 1, length: M0 * STEP, finishI: 110, loop: true }; return T;
+  const T = { helix, keepCam: keepCam || keepTn, tunnelH: TH, style: def.style || '', ceil: def.ceil || 0, slick: def.slick || 1, angle: def.angle || 1, box: bx, heightNear, works, boxes, id, name: def.name, biome: def.biome, seed: def.seed, pts: P, n, length: (n - 1) * STEP, startI: 14, finishI: loop ? M0 * loop + 14 : n - 45, laps: loop, lapN: M0, grid, rails, drop, project, moundHit, heightAt, seenAt, terrainAt }; if (loop) T.view = { ...T, pts: view, n: M0 + 1, length: M0 * STEP, finishI: 110, loop: true }; return T;
 }
 
 // замкнутая линия по углам: прямые и дуги, ровный шаг, кривизна и курс — из самих точек

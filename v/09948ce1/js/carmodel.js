@@ -116,14 +116,14 @@ export function createCar(cfg, opt = {}) {
     if (brakeK > .5) { L[3] = Math.max(L[3], .85 * (1 - b[3])); L[4] = Math.max(L[4], .85 * (1 - b[4])); }
     cone.visible = hd > .02 && wreck < .3; glow.visible = on > .02 || brakeK > .02; flame.visible = U.uFlame.value > .02;
     const k = clamp((f - .25) / .35, 0, 1), kr = clamp((r - .25) / .35, 0, 1), ho = clamp((f - .4) / .4, 0, 1), tr = clamp((r - .5) / .36, 0, 1);
-    setPart(HOOD, ho ? .06 + ho * .3 + sh * .025 * (.3 + sp) + sp * ho * .12 : 0, 0, ho * .03, 0, 0, 0);
+    setPart(HOOD, ho ? .06 + ho * .3 + sh * .01 * (.3 + sp) + sp * ho * .12 : 0, 0, ho * .03, 0, 0, 0);
     const sf = bias.x > 0 ? 1 : -1, sr = bias.y > 0 ? 1 : -1; pivots[BF].x = -.7 * sf; pivots[BR].x = -.7 * sr; // отвисает тот край, которым ударились
-    setPart(BF, -k * .05, -sf * k * .06, k ? -sf * (.03 + k * .16 + sh * .018 * (.2 + sp)) : 0, 0, -k * .02, -k * .03);
-    setPart(BR, kr * .05, sr * kr * .06, kr ? -sr * (.03 + kr * .15 + sh2 * .02 * (.2 + sp)) : 0, 0, -kr * .02, kr * .03);
+    setPart(BF, -k * .05, -sf * k * .06, k ? -sf * (.03 + k * .16 + sh * .008 * (.2 + sp)) : 0, 0, -k * .02, -k * .03);
+    setPart(BR, kr * .05, sr * kr * .06, kr ? -sr * (.03 + kr * .15 + sh2 * .009 * (.2 + sp)) : 0, 0, -kr * .02, kr * .03);
     const kl = clamp((l - .15) / .2, 0, 1), kq = clamp((rt - .15) / .2, 0, 1); setPart(ML, kl * .5, 0, kl * .7 + kl * sh * .08, 0, 0, 0); setPart(MR, kq * .5, 0, -kq * .7 - kq * sh * .08, 0, 0, 0);
     const wl = clamp((l - .45) / .33, 0, 1), wr = clamp((rt - .45) / .33, 0, 1); setPart(FL, 0, wl * (.07 + sh * .006), 0, 0, 0, 0); setPart(FR, 0, -wr * (.07 + sh * .006), 0, 0, 0, 0);
     const dl = clamp((l - .6) / .32, 0, 1), dr = clamp((rt - .6) / .32, 0, 1); setPart(DL, 0, -dl * (.2 + sh2 * .05 * sp), 0, 0, 0, 0); setPart(DR, 0, dr * (.2 + sh2 * .05 * sp), 0, 0, 0, 0);
-    setPart(TRUNK, tr ? -(.04 + tr * .22 + sh2 * .02 * sp) : 0, 0, 0, 0, 0, 0); setPart(WING, 0, 0, kr * .1 + (kr ? sh * .015 : 0), 0, 0, 0); setPart(MUF, kr * .14 + (kr ? sh2 * .02 : 0), kr * .1, 0, 0, 0, 0);
+    setPart(TRUNK, tr ? -(.04 + tr * .22 + sh2 * .009 * sp) : 0, 0, 0, 0, 0, 0); setPart(WING, 0, 0, kr * .1 + (kr ? sh * .015 : 0), 0, 0, 0); setPart(MUF, kr * .14 + (kr ? sh2 * .02 : 0), kr * .1, 0, 0, 0, 0);
     setPart(KL, 0, -steer, 0, 0, 0, 0); setPart(KR, 0, -steer, 0, 0, 0, 0); U.uPart.value[POP].makeTranslation(0, (pop - 1) * B.popY, 0);
     const drop = c.kit === 'stock' ? -.005 : -.03; chassis.position.set(Math.sin(roll) * -.15, drop + rise - .07 * squash, 0); chassis.rotation.set(pitch + tiltP, 0, roll + tiltR);
     for (let i = 0; i < 4; i++) { if (wgone[i]) { m1.makeScale(0, 0, 0); wheels.setMatrixAt(i, m1); continue; }
