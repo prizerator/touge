@@ -74,7 +74,7 @@ function showroom() { clearRacers(); me = addRacer({ key: 'me', me: true, name: 
 function begin(s, list, at) { swap(() => begin2(s, list, at)); }
 function begin2(s, list, at) {
   ui.close(); clearRacers(); loadWorld(s); fx.clear();
-  for (const r of track.rails) if (r.broken) { r.broken = false; } if (world.resetRails) world.resetRails(); items.reset(); ui.splat(0); chill = s.mode === 'chill'; calmMusic(chill); items.calm(chill); ui.chill(chill); Object.assign(bt, { t: 0, clean: 0, seen: {}, gate: -1, gates: 0 });
+  for (const r of track.rails) { r.broken = false; r.wear = 0; } if (world.resetRails) world.resetRails(); items.reset(); ui.splat(0); chill = s.mode === 'chill'; calmMusic(chill); items.calm(chill); ui.chill(chill); Object.assign(bt, { t: 0, clean: 0, seen: {}, gate: -1, gates: 0 });
   list.forEach((o, i) => { const r = addRacer({ ...o, slot: i, col: COL[i] }); if (o.me) me = r; if (o.remote) r.remote = new Remote(); if (o.isBot) r.bot = new Bot(0.55 + 0.2 * (i % 3), i % 2 ? 1.6 : -1.6, i * 2.1); }); items.alone = list.length < 2; if (chill) for (const r of racers) if (r.car) { r.car.soft = true; r.car.cap = 20.5; r.car.hurt = () => {}; }
   goAt = at ?? performance.now() + (chill ? 700 : 4300); if (chill) { ui.count('Chill Vibe<small>夜のドライブ</small>', 'vibe'); setTimeout(() => { if (chill) ui.count(''); }, 3400); } raceT = 0; lap = 0; sendOff = net.off; finished = shown = paused = false; if (musState) raceTrack(); state = 'race'; camT.init = false; lastCount = 9; ui.hud(true); hintI = 0; if (touch.on) localStorage.tougeGuide = guideN = guideN + 1;
 }
@@ -241,11 +241,9 @@ const itemCb = {
   slip(r) { r.car.slick = 0.9; if (r.me) { snd.splat(0.6); ui.pop('SLIPPERY!', 'つるっ', 'bad'); } },
 };
 // --- шаг
-// темп живых игроков: где лидер и какая у него средняя скорость — под него подстраиваются боты
-const PACE = { at: -99, s: 0, v: 16, ok: false }; function pace() { if (raceT === PACE.at) return PACE; const dt = Math.min(0.1, Math.max(0, raceT - PACE.at)); if (raceT < PACE.at || raceT < 0.1) PACE.v = 16; PACE.at = raceT; let s = -1e9, v = 0; for (const r of racers) { if (r.bot || r.fin || !(r.car || r.remote?.s) || /:[1-9]/.test(r.key)) continue; let q, w; if (r.car) { q = r.car.pr.s; w = r.car.speed; } else { const o = r.remote.s, p = track.project(o.x, o.z, r.li); if (!Number.isFinite(p?.s)) continue; r.li = p.i; q = p.s; w = Math.hypot(o.vx, o.vz); } if (q > s) { s = q; v = w; } } PACE.ok = s > -1e8; PACE.s = s; if (PACE.ok) PACE.v += (Math.max(7, v) - PACE.v) * (1 - Math.exp(-dt / 5)); return PACE; }
 let musState = null; const IDLE = { steer: 0, thr: 0, brk: 0, hb: true }; let acc = 0, sendT = 0, lastCount = 9, hudT = 0, shake = 0, wrongT = 0;
 function stepRacer(r) {
-  const c = r.car; snapPrev(r); IDLE.rev = r.me && (G.rev || !touch.on && G.thr > 0) || !!r.bot && ((raceT * 0.7 + r.slot * 0.37) % 1 + 1) % 1 > 0.6 && raceT > -3.2; const inp = raceT <= 0 ? IDLE : r.bot ? (pace(), r.bot.gap = PACE.ok ? c.pr.s - PACE.s : undefined, r.bot.ref = PACE.v, r.bot.want = [-8, -45, -8, -30][r.slot % 4], r.bot.think(DT, c)) : paused && !solo ? { steer: 0, thr: 0, brk: 0.4, hb: false } : G; if (r.me && touch.on && !r.bot && raceT > 0 && !(paused && !solo) && !padOn) thumb.step(DT, c, inp, touch.h || K.Space, touch.b || K.ArrowDown || K.KeyS);
+  const c = r.car; snapPrev(r); IDLE.rev = r.me && (G.rev || !touch.on && G.thr > 0) || !!r.bot && ((raceT * 0.7 + r.slot * 0.37) % 1 + 1) % 1 > 0.6 && raceT > -3.2; const inp = raceT <= 0 ? IDLE : r.bot ? r.bot.think(DT, c) : paused && !solo ? { steer: 0, thr: 0, brk: 0.4, hb: false } : G; if (r.me && touch.on && !r.bot && raceT > 0 && !(paused && !solo) && !padOn) thumb.step(DT, c, inp, touch.h || K.Space, touch.b || K.ArrowDown || K.KeyS);
   if (r.fin && c.pr.i > track.n - 30) { inp.thr = 0; inp.brk = c.speed > 1 ? 0.8 : 0; if (c.speed < 1) { c.vx = c.vz = 0; } }
   if (chill) c.step(DT, inp); else c.step(r.me ? DT * slowK() : DT, inp); c.slow = r.me ? slowK() : 1; for (const o of racers) if (o !== r) { const q = o.car || o.remote?.s; if (q && q.x !== undefined) c.bump(q); }
   c.hitNow = false;
