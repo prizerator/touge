@@ -46,7 +46,7 @@ export class Car {
     this.steer += clamp(inp.steer - this.steer, -sr * dt, sr * dt); this.thr = inp.thr; this.hb = !!inp.hb; this.hbk += ((inp.hb ? 1 : 0) - this.hbk) * Math.min(1, dt * (inp.hb ? 4.5 : 7)); const hk = this.hbk;
     const beta = v > 1.5 ? Math.atan2(vl, Math.abs(vf)) : 0; this.beta = beta; this.stepRev(dt, inp, v, beta);
     const side = this.pr.lat > 0 ? 1 : -1, over = Math.abs(this.pr.lat) - this.pr.p.hw, off = over > 0.6 && this.grounded; this.off = off;
-    const surf = (1 - 0.2 * this.wet) * (off ? 0.66 : 1) * (this.spinT > 0 ? 0.22 : this.slick > 0 ? 0.62 : this.flat > 0 ? 0.8 : 1) * this.gr * this.sGrip;
+    const surf = (1 - 0.2 * this.wet) * (off ? 0.66 : 1) * (this.spinT > 0 ? 0.22 : this.slick > 0 ? 0.62 : this.flat > 0 ? 0.8 : 1) * this.gr * this.sGrip * (tr.slick || 1);
     // --- состояние заноса
     const flick = inp.brk > 0.3 && Math.abs(this.steer) > 0.6 && v > 13 && vf > 0, power = inp.thr > 0.6 && Math.abs(this.steer) > 0.85 && v > 9 && v < 26 && Math.abs(this.r) > 0.42;
     if (this.wallT > 0) { this.d = Math.max(0, this.d - dt * 5); this.wb = beta; } else if (this.grounded && vf > 3 && v > 6.5 && (this.hb && Math.abs(this.steer) > 0.1 || flick || power || Math.abs(beta) > 0.24)) { this.d = Math.min(1, this.d + dt * (this.hb ? 2.9 : 2.2)); this.dt0 = 0.22; }
@@ -79,7 +79,7 @@ export class Car {
       if (this.slick > 0) rAcc += Math.sin(this.slick * 11) * 5 * low; if (this.flat > 0) rAcc += Math.sin(this.flat * 9) * 2.2 * low;
       if (d > 0.01) {
         // руль управляет углом заноса, а не «колёсами» — поэтому легко держать
-        const st = Math.abs(this.steer) < 0.05 ? 0 : this.steer, amp = T.beta * this.dr * this.sAng * (0.86 + 0.14 * inp.thr + 0.22 * hk), want = clamp(-st * amp, -T.betaMax, T.betaMax);
+        const st = Math.abs(this.steer) < 0.05 ? 0 : this.steer, amp = T.beta * this.dr * this.sAng * (tr.angle || 1) * (0.86 + 0.14 * inp.thr + 0.22 * hk), want = clamp(-st * amp, -T.betaMax * (tr.angle || 1), T.betaMax * (tr.angle || 1));
         const br = T.betaRate * this.sYaw * (st * this.wb > 0 ? 1.5 : 1); this.wb += clamp(want - this.wb, -br * dt, br * dt); // угол набирается плавно
         const wVel = v > 3 ? Fl * Math.cos(beta) / v : 0, target = wVel + (beta - this.wb) * 3.3;
         rAcc = rAcc * (1 - 0.92 * d) + clamp((target - this.r) * T.yawK * this.sYaw, -11, 11) * d;
@@ -133,7 +133,7 @@ export class Car {
   }
   collideSides(sd) {
     const pr = this.pr, p = pr.p; this.gap = 9; if (Math.abs(this.y - pr.roadY) > 2.2 || Math.abs(pr.al) > 4) return;
-    const type = p.side[sd]; if (type !== 'rail' && type !== 'wall') return;
+    const type = p.side[sd]; if (type !== 'rail' && type !== 'wall' && type !== 'guard') return;
     let rail = null; if (type === 'rail') { rail = p.rail && this.track.rails[p.rail[sd]]; if (!rail || rail.broken) return; }
     const lim = pr.hw + (type === 'rail' ? 1.15 : 1.7), rel = this.yaw - pr.th, c = Math.cos(rel), s = Math.sin(rel);
     const back = rail && pr.lat * sd > lim ? -1 : 1; let pen = 0, cx = 0, cy = 0, far = -9; // back: машина за отбойником, держим её снаружи
@@ -232,7 +232,7 @@ export class Bot {
     const tr = c.track, v = c.speed, i = c.pr.i, P = tr.pts, inp = this.inp; this.t += dt; this.cd -= dt; this.hbT -= dt;
     const la = clamp(Math.round((5 + v * 0.62) / 2), 3, 20), q = P[Math.min(tr.n - 1, i + la)], wk = tr.works?.find((w) => i + la > w.i0 - 16 && i < w.i1 + 4), lane = wk ? -wk.sd * 3 + this.lane * 0.3 : this.lane + Math.sin(this.t * 0.4 + this.seed) * 0.7 + clamp(q.k * 60, -1.8, 1.8);
     const tx = q.x + q.rx * lane - c.x, tz = q.z + q.rz * lane - c.z, dir = v > 3 ? Math.atan2(c.vx, -c.vz) : c.yaw, err = wrap(Math.atan2(tx, -tz) - dir);
-    let vmax = 60; for (let j = 0; j < 45; j++) { const p = P[Math.min(tr.n - 1, i + j)], k = Math.abs(p.k); if (k > 0.004) { const vc = Math.sqrt(10.2 * (0.62 + 0.38 * this.sk) * (1 - 0.2 * c.wet) / k); vmax = Math.min(vmax, Math.sqrt(vc * vc + 2 * 6 * Math.max(0, j * 2 - 6))); } }
+    let vmax = 60; for (let j = 0; j < 45; j++) { const p = P[Math.min(tr.n - 1, i + j)], k = Math.abs(p.k); if (k > 0.004) { const vc = Math.sqrt(10.2 * (tr.slick || 1) * (0.62 + 0.38 * this.sk) * (1 - 0.2 * c.wet) / k); vmax = Math.min(vmax, Math.sqrt(vc * vc + 2 * 6 * Math.max(0, j * 2 - 6))); } }
     const kn = P[Math.min(tr.n - 1, i + Math.round(v * 0.22))].k, at = (m) => P[Math.min(tr.n - 1, i + Math.round(m / 2))].k;
     if (c.d > 0.3) { const want = clamp(err * 1.5 + kn * 13, -1, 1); inp.steer = want; if (Math.abs(kn) > 0.012) inp.thr = 1; } else inp.steer = clamp(err * 3.2, -1, 1);
     inp.hb = this.hbT > 0; const dv = vmax - v; inp.thr = dv > 0 ? Math.min(1, 0.45 + dv * 0.3) : 0; inp.brk = dv < -1.2 && !inp.hb ? Math.min(0.9, -dv * 0.22) : 0;

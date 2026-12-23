@@ -1,5 +1,8 @@
+// Трассы: длина, края, не пересекаются ли витки по ошибке, хватает ли высоты между ярусами, земля под мостом.
 import { createTrack, TRACKS } from '../public/js/track.js';
-for (const id in TRACKS) { const t0=Date.now(), t = createTrack(id), c = {}; let min=1e9, mi;
- for (const p of t.pts) for (const s of [-1,1]) c[p.side[s]]=(c[p.side[s]]||0)+1;
- for (let i=0;i<t.n;i+=3) for (let j=i+60;j<t.n;j+=3){const d=Math.hypot(t.pts[i].x-t.pts[j].x,t.pts[i].z-t.pts[j].z); if(d<min){min=d;mi=[i,j,(t.pts[i].y-t.pts[j].y).toFixed(1)]}}
- const e=t.pts[t.n-1]; console.log(id,'len',t.length,'drop',t.drop|0,'grid',t.grid.nx,t.grid.nz,c,'minLegDist',min.toFixed(1),mi,'end',e.x|0,e.z|0,(e.th*57.3)|0,'ms',Date.now()-t0);}
+let bad = 0; for (const id in TRACKS) { const t0 = Date.now(), t = createTrack(id), c = {}, V = t.view || t, P = V.pts, N = V.loop ? V.n - 1 : V.n; let min = 1e9, mi, gap = 1e9, st = 0, run = 0, mg = 0;
+  for (let i = 0; i < N; i++) { const p = P[i]; for (const s of [-1, 1]) c[p.side[s]] = (c[p.side[s]] || 0) + 1; run = Math.abs(p.k) < 0.004 ? run + 2 : 0; st = Math.max(st, run); mg = Math.max(mg, Math.abs(p.grade)); }
+  for (let i = 0; i < N; i += 2) for (let j = i + 40; j < N; j += 2) { if (V.loop && N - (j - i) < 40) continue; const d = Math.hypot(P[i].x - P[j].x, P[i].z - P[j].z), over = P[i].br === 2 && P[j].br === 2; if (over) { if (d < 17) gap = Math.min(gap, Math.abs(P[i].y - P[j].y)); } else if (d < min) { min = d; mi = [i, j, (P[i].y - P[j].y).toFixed(1)]; } }
+  let up = -1e9, ui; for (let i = 0; i < N; i++) if (P[i].br && P[i].be > 0.9) for (const l of [-7, 0, 7]) { const u = t.terrainAt(P[i].x + P[i].rx * l, P[i].z + P[i].rz * l) - P[i].low; if (u > up) { up = u; ui = i; } }
+  const b = min < 21 || gap < 9 || up > -3 && up > -1e8; bad |= b; console.log(b ? 'ПЛОХО' : 'ок', id, 'len', t.length, 'точек', N, 'спуск', t.drop | 0, 'сетка', t.grid.nx, t.grid.nz, JSON.stringify(c), 'сближение', min.toFixed(1), mi, 'между ярусами', gap.toFixed(1), 'земля под мостом', up.toFixed(1), ui, 'макс прямая', st, 'уклон', mg.toFixed(3), 'коробок', t.boxes.length, 'работ', t.works.length, 'мс', Date.now() - t0); }
+process.exit(bad);

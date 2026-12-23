@@ -2,7 +2,7 @@
 export const MAX = 4, CODE = 6;
 export const newCode = () => Array.from(crypto.getRandomValues(new Uint32Array(CODE)), (v) => 'ABCDEFGHKMNPRSTUVWXYZ'[v % 21]).join('');
 export const str = (s, n) => String(s ?? '').replace(/[<>&"]/g, '').slice(0, n);
-const TR = ['sakura', 'momiji', 'yuki', 'ring'], TM = ['day', 'sunset', 'night', 'dawn'], WE = ['clear', 'rain', 'fog', 'snow', 'storm'];
+const TR = ['sakura', 'momiji', 'yuki', 'ring', 'garage'], TM = ['day', 'sunset', 'night', 'dawn'], WE = ['clear', 'rain', 'fog', 'snow', 'storm'];
 export const WHERE = ['', 'room', 'garage', 'race', 'results'];
 const pick = (v, a) => (a.includes(v) ? v : a[0]);
 export const cleanSet = (s = {}) => ({ track: pick(s.track, TR), time: pick(s.time, TM), weather: pick(s.weather, WE), bots: Math.max(0, Math.min(3, s.bots | 0)) });

@@ -7,7 +7,8 @@ import * as CM from './carmodel.js';
 import { FX } from './fx.js';
 import { Net, Remote, pack } from './net.js';
 import { ui, touch, COL } from './ui.js';
-import { initAudio, Engine, snd, ambience, menuMusic, _dbg as audioDbg, vol, applyVol } from './audio.js';
+import { Thumb } from './assist.js';
+import { initAudio, Engine, snd, ambience, menuMusic, raceTrack, _dbg as audioDbg, vol, applyVol } from './audio.js';
 
 const { createCar, CARS, PAINTS, OPTIONS, DEFAULT_CFG } = CM; let createPost = null; try { ({ createPost } = await import('./post.js')); } catch { /* без свечения */ }
 const Q = new URLSearchParams(location.search), DT = 1 / 120, lerp = (a, b, t) => a + (b - a) * t, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), angd = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));
@@ -40,7 +41,7 @@ function loadWorld(s) {
   if (s.track !== trackId) {
     trackId = s.track; let w = cache.get(trackId);
     if (!w) {
-      const sc = new THREE.Scene(), tr = createTrack(trackId); w = { sc, tr, wo: createWorld(sc, renderer, tr.view || tr, { time: s.time, weather: s.weather, quality }), fx: new FX(sc), time: s.time, weather: s.weather }; w.fx.near = (o) => o.y - tr.heightAt(o.x, o.z) < 1.4;
+      const sc = new THREE.Scene(), tr = createTrack(trackId); w = { sc, tr, wo: createWorld(sc, renderer, tr.view || tr, { time: s.time, weather: s.weather, quality }), fx: new FX(sc), time: s.time, weather: s.weather }; w.fx.near = (o) => o.y - tr.heightNear(o.x, o.z, Math.round((o.s || 0) / 2)) < 1.4;
       w.hl = new THREE.SpotLight(0xfff0cc, 0, 90, 0.5, 0.65, 1.1); w.lp = new THREE.PointLight(0xffc890, 0, 9, 1.4); sc.add(w.hl, w.hl.target, w.lp); w.it = new Items(sc, tr); cache.set(trackId, w);
     }
     ({ sc: scene, tr: track, wo: world, fx, hl: headlight, lp: lamp, it: items } = w); for (const r of racers) if (r.model) scene.add(r.model.group); ui.setMap(track);
@@ -57,7 +58,7 @@ const net = new Net(onNet), P0 = [[12, -2.3], [12, 2.3], [8, -2.3], [8, 2.3]], B
 const WET = { clear: 0, rain: 0.75, storm: 1, fog: 0.2, snow: 0.85 };
 function addRacer(o) {
   const c = { score: new Score(), sk: {}, prev: {}, fin: null, eng: new Engine(!!o.me), vis: {}, ...o }; let gh = -1; c.model = createCar(c.cfg, { groundAt: (x, z) => { const q = track.project(x, z, gh < track.n ? gh : -1); gh = q.i; return track.seenAt(x, z, q); } }); scene.add(c.model.group); c.model.group.rotation.order = 'YXZ';
-  if (o.slot !== undefined && !o.remote) { c.car = new Car(track, spec(c.cfg).stats); c.car.setSetup(c.cfg); c.car.wet = WET[cur.weather] ?? 0; c.car.place(P0[o.slot][0], P0[o.slot][1]); snapPrev(c); }
+  if (o.slot !== undefined && !o.remote) { c.car = new Car(track, spec(c.cfg).stats); c.car.setSetup(c.cfg); c.car.wet = track.ceil ? 0 : WET[cur.weather] ?? 0; c.car.place(P0[o.slot][0], P0[o.slot][1]); snapPrev(c); }
   racers.push(c); return c;
 }
 const snapPrev = (r) => { const c = r.car; Object.assign(r.prev, { x: c.x, y: c.y, z: c.z, yaw: c.yaw, pitch: c.pitch, roll: c.roll }); };
@@ -65,14 +66,14 @@ function clearRacers() { for (const r of racers) { r.eng.kill(); if (r.model) r.
 function botCfg(i) { const R = Math.random, p = (a) => a[R() * a.length | 0].id, c = { ...DEFAULT_CFG, type: CARS[(i + 1 + (R() * 3 | 0)) % CARS.length].id, paint: p(PAINTS), accent: p(PAINTS) }; for (const o of OPTIONS) c[o.key] = p(o.values); return c; }
 
 // где стоит машина в меню: на каждой трассе своё место; yaw — поворот машины к дороге, cam — откуда смотрим
-const SPOTS = { sakura: { i: 30, lat: 1, yaw: -0.5, cam: -0.5 }, momiji: { i: 850, lat: 0.6, yaw: 0.75, cam: -0.42 }, yuki: { i: 900, lat: 0.8, yaw: 2.5, cam: -0.5 }, ring: { i: 30, lat: 1, yaw: -0.5, cam: -0.5 } }; let spot = SPOTS.sakura;
+const SPOTS = { sakura: { i: 30, lat: 1, yaw: -0.5, cam: -0.5 }, momiji: { i: 850, lat: 0.6, yaw: 0.75, cam: -0.42 }, yuki: { i: 900, lat: 0.8, yaw: 2.5, cam: -0.5 }, ring: { i: 30, lat: 1, yaw: -0.5, cam: -0.5 }, garage: { i: 24, lat: 0, yaw: -0.5, cam: -0.42 } }; let spot = SPOTS.sakura;
 function showroom() { clearRacers(); me = addRacer({ key: 'me', me: true, name: prof.name, cfg, slot: 0, col: COL[0] }); const sp = spot = SPOTS[trackId] || SPOTS.sakura, p = track.pts[sp.i], c = me.car; c.place(sp.i, sp.lat); c.yaw = p.th + sp.yaw; for (let i = 0; i < 90; i++) c.step(1 / 120, { steer: 0, thr: 0, brk: 0, hb: true }); c.events.length = 0; c.wheel = 0; c.delta = 0; snapPrev(me); fx.clear(); ui.hud(false); headlight.intensity = 0; }
 function begin(s, list, at) { swap(() => begin2(s, list, at)); }
 function begin2(s, list, at) {
   ui.close(); clearRacers(); loadWorld(s); fx.clear();
   for (const r of track.rails) if (r.broken) { r.broken = false; } if (world.resetRails) world.resetRails(); items.reset(); ui.splat(0);
   list.forEach((o, i) => { const r = addRacer({ ...o, slot: i, col: COL[i] }); if (o.me) me = r; if (o.remote) r.remote = new Remote(); if (o.isBot) r.bot = new Bot(0.55 + 0.2 * (i % 3), i % 2 ? 1.6 : -1.6, i * 2.1); }); items.alone = list.length < 2;
-  goAt = at ?? performance.now() + 4300; raceT = 0; lap = 0; sendOff = net.off; finished = shown = paused = false; state = 'race'; camT.init = false; lastCount = 9; ui.hud(true); hintI = 0; if (touch.on) localStorage.tougeGuide = guideN = guideN + 1;
+  goAt = at ?? performance.now() + 4300; raceT = 0; lap = 0; sendOff = net.off; finished = shown = paused = false; if (musState) raceTrack(); state = 'race'; camT.init = false; lastCount = 9; ui.hud(true); hintI = 0; if (touch.on) localStorage.tougeGuide = guideN = guideN + 1;
 }
 function startSolo() { solo = true; const l = [{ key: 'me', me: true, name: prof.name, cfg }]; for (let i = 0; i < set.bots; i++) l.push({ key: 'b' + i, isBot: i + 1, name: BOTN[i], cfg: botCfg(i) }); begin(set, l); }
 function toMenu() { solo = true; swap(() => { state = 'menu'; loadWorld(set); showroom(); menuMain(); }); }
@@ -96,6 +97,10 @@ function demo(id) { const L = { street: [7, 110], antilag: [7, 190], crackle: [6
 function garage(back) {
   state = 'garage'; orb.auto = !orb.held; orb.vy = 0; const draw = () => ui.garage({ cfg, tab, setup: SETUP, cars: CARS, car: spec(cfg), paints: PAINTS, options: OPTIONS }, { tab: (v) => { tab = v; draw(); }, pick: (v) => { cfg.type = v; re(); if ((cfg.limiter || 'stock') === 'stock') demo('stock'); }, opt: (v) => { const [k, x] = v.split(':'); cfg[k] = x; if (k === 'limiter') demo(x); re(); }, back: () => { state = 'menu'; net.send({ t: 'me', name: prof.name, cfg }); back(); } }), re = () => { save(); me.model.setConfig(cfg); draw(); }; draw();
 }
+// два пальца в гараже — ближе и дальше
+const pts = new Map(); let pinch = 0; addEventListener('pointerdown', (e) => { if (state === 'garage' && !e.target.closest('.card')) pts.set(e.pointerId, [e.clientX, e.clientY]); });
+addEventListener('pointermove', (e) => { if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, [e.clientX, e.clientY]); if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) orb.dist = clamp(orb.dist * pinch / d, 4.4, 10); pinch = d; orb.drag = false; } });
+for (const t of ['pointerup', 'pointercancel']) addEventListener(t, (e) => { pts.delete(e.pointerId); pinch = 0; });
 addEventListener('pointerdown', (e) => { if (state === 'garage' && !e.target.closest('button,.card,input')) { orb.drag = orb.held = true; orb.auto = false; orb.vy = 0; } });
 addEventListener('pointermove', (e) => { if (!orb.drag) return; orb.vy = -e.movementX * 0.0075; orb.yaw += orb.vy; orb.pitch = clamp(orb.pitch + e.movementY * 0.005, 0.03, 1.1); });
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { orb.drag = false; });
@@ -170,7 +175,7 @@ const canRoad = () => state === 'race' && raceT > 0 && !finished && !paused && !
 function pause() { if (state !== 'race' || shown) return; paused = !paused; for (const k of 'lrbhv') touch[k] = 0; if (!paused) return ui.close(); ui.pause(solo, { ...ui.volActs, gfx: setGfx, names: () => setNames(), resume: () => { paused = false; ui.close(); }, road: () => { paused = false; ui.close(); if (canRoad()) me.car.respawn(); }, again: startSolo, exit: () => { paused = false; ui.close(); if (finished) return; if (solo) toMenu(); else { finish(me, true); } } }); }
 
 // --- ввод
-const K = {}, G = { steer: 0, thr: 0, brk: 0, hb: false, rev: false }; let padPrev = 0;
+const K = {}, G = { steer: 0, thr: 0, brk: 0, hb: false, rev: false }; let padPrev = 0, padOn = false; const thumb = new Thumb();
 addEventListener('keydown', (e) => { if (e.target.tagName === 'INPUT' && e.target.type !== 'range') return; if (/^(Arrow|Space)/.test(e.code) && state === 'race') e.preventDefault(); if (e.repeat) return; K[e.code] = 1; initAudio(); if (e.code === 'Escape' || e.code === 'KeyP') pause(); if (e.code === 'KeyC') camMode = (camMode + 1) % 3; if ((e.code === 'KeyF' || e.code === 'KeyQ' || e.code === 'Enter') && state === 'race' && !paused && !finished) useItem(me); if (e.code === 'KeyM') { vol.mute = !vol.mute; applyVol(); ui.toast(vol.mute ? 'Sound off' : 'Sound on', 1200); } if (e.code === 'KeyN') setNames(); if (e.code === 'KeyR' && canRoad()) { me.car.respawn(); } });
 addEventListener('keyup', (e) => { K[e.code] = 0; }); addEventListener('blur', () => { for (const k in K) K[k] = 0; }); for (const t of ['pointerdown', 'pointerup', 'click']) addEventListener(t, () => initAudio());
 // телефон: касание поднимает перевёрнутую машину, игра на весь экран боком, экран не гаснет
@@ -181,10 +186,10 @@ if (touch.on) {
 }
 function input() {
   G.steer = (K.ArrowRight || K.KeyD ? 1 : 0) - (K.ArrowLeft || K.KeyA ? 1 : 0); G.thr = K.ArrowUp || K.KeyW ? 1 : 0; G.brk = K.ArrowDown || K.KeyS ? 1 : 0; G.hb = !!K.Space; G.rev = !!(K.ShiftLeft || K.ShiftRight || K.KeyE || touch.v);
-  if (touch.on) { G.steer += touch.r - touch.l; G.brk = Math.max(G.brk, touch.b); G.hb ||= !!touch.h; if (!G.brk) G.thr = 1; }
+  if (touch.on) { G.steer += touch.r - touch.l; G.brk = Math.max(G.brk, touch.b); G.hb ||= !!touch.h; if (!G.brk) G.thr = 1; } // дальше решает Thumb
   if (touch.p) { touch.p = 0; pause(); }
   if (touch.i) { touch.i = 0; if (state === 'race' && !paused && !finished) useItem(me); }
-  const p = navigator.getGamepads?.()[0]; if (p) { const x = p.axes[0] || 0; if (Math.abs(x) > 0.12) G.steer = Math.sign(x) * ((Math.abs(x) - 0.12) / 0.88) ** 1.3; G.thr = Math.max(G.thr, p.buttons[7]?.value || 0); G.brk = Math.max(G.brk, p.buttons[6]?.value || 0); G.hb ||= !!(p.buttons[0]?.pressed || p.buttons[5]?.pressed); G.rev ||= !!(p.buttons[2]?.pressed ); const b = (p.buttons[3]?.pressed ? 1 : 0) | (p.buttons[9]?.pressed ? 2 : 0) | (p.buttons[1]?.pressed ? 4 : 0) | (p.buttons[4]?.pressed ? 8 : 0), n = b & ~padPrev; padPrev = b; if (n & 1) camMode = (camMode + 1) % 3; if (n & 2) pause(); if (n & 8 && state === 'race' && !paused && !finished) useItem(me); if (n & 4 && canRoad()) me.car.respawn(); G.back = !!p.buttons[11]?.pressed; }
+  const p = navigator.getGamepads?.()[0]; if (p && p.buttons.some((b) => b.pressed)) padOn = true; if (p) { const x = p.axes[0] || 0; if (Math.abs(x) > 0.12) G.steer = Math.sign(x) * ((Math.abs(x) - 0.12) / 0.88) ** 1.3; G.thr = Math.max(G.thr, p.buttons[7]?.value || 0); G.brk = Math.max(G.brk, p.buttons[6]?.value || 0); G.hb ||= !!(p.buttons[0]?.pressed || p.buttons[5]?.pressed); G.rev ||= !!(p.buttons[2]?.pressed ); const b = (p.buttons[3]?.pressed ? 1 : 0) | (p.buttons[9]?.pressed ? 2 : 0) | (p.buttons[1]?.pressed ? 4 : 0) | (p.buttons[4]?.pressed ? 8 : 0), n = b & ~padPrev; padPrev = b; if (n & 1) camMode = (camMode + 1) % 3; if (n & 2) pause(); if (n & 8 && state === 'race' && !paused && !finished) useItem(me); if (n & 4 && canRoad()) me.car.respawn(); G.back = !!p.buttons[11]?.pressed; }
   return G;
 }
 // --- бонусы
@@ -214,7 +219,7 @@ const itemCb = {
 // --- шаг
 let musState = null; const IDLE = { steer: 0, thr: 0, brk: 0, hb: true }; let acc = 0, sendT = 0, lastCount = 9, hudT = 0, shake = 0, wrongT = 0;
 function stepRacer(r) {
-  const c = r.car; snapPrev(r); IDLE.rev = r.me && (G.rev || !touch.on && G.thr > 0) || !!r.bot && ((raceT * 0.7 + r.slot * 0.37) % 1 + 1) % 1 > 0.6 && raceT > -3.2; const inp = raceT <= 0 ? IDLE : r.bot ? r.bot.think(DT, c) : paused && !solo ? { steer: 0, thr: 0, brk: 0.4, hb: false } : G;
+  const c = r.car; snapPrev(r); IDLE.rev = r.me && (G.rev || !touch.on && G.thr > 0) || !!r.bot && ((raceT * 0.7 + r.slot * 0.37) % 1 + 1) % 1 > 0.6 && raceT > -3.2; const inp = raceT <= 0 ? IDLE : r.bot ? r.bot.think(DT, c) : paused && !solo ? { steer: 0, thr: 0, brk: 0.4, hb: false } : G; if (r.me && touch.on && !r.bot && raceT > 0 && !(paused && !solo) && !padOn) thumb.step(DT, c, inp, touch.h || K.Space, touch.b || K.ArrowDown || K.KeyS);
   if (r.fin && c.pr.i > track.n - 30) { inp.thr = 0; inp.brk = c.speed > 1 ? 0.8 : 0; if (c.speed < 1) { c.vx = c.vz = 0; } }
   c.step(r.me ? DT * slowK() : DT, inp); c.slow = r.me ? slowK() : 1; for (const o of racers) if (o !== r) { const q = o.car || o.remote?.s; if (q && q.x !== undefined) c.bump(q); }
   c.hitNow = false;
@@ -256,9 +261,9 @@ const camT = { init: false, x: 0, y: 0, z: 0, yaw: 0, fov: 65, look: new THREE.V
 function camera(dt, o, t) {
   if (state !== 'race') {
     const gar = state === 'garage', side = gar && innerHeight <= 600 && innerWidth > innerHeight, wide = innerWidth > 820 || side; cam.fov = 46;
-    if (gar) { if (orb.auto) orb.yaw += dt * 0.25; else if (!orb.drag) { orb.yaw += orb.vy; orb.vy *= 1 - Math.min(1, dt * 4); } const R = orb.dist * Math.cos(orb.pitch); cam.position.set(o.x + Math.sin(orb.yaw) * R, o.y + 0.65 + Math.sin(orb.pitch) * orb.dist, o.z + Math.cos(orb.yaw) * R); cam.position.y = Math.max(cam.position.y, track.heightAt(cam.position.x, cam.position.z) + 0.25); }
+    if (gar) { if (orb.auto) orb.yaw += dt * 0.25; else if (!orb.drag) { orb.yaw += orb.vy; orb.vy *= 1 - Math.min(1, dt * 4); } const far = orb.dist * (innerWidth < innerHeight ? 1.75 : 1), R = far * Math.cos(orb.pitch); cam.position.set(o.x + Math.sin(orb.yaw) * R, o.y + 0.65 + Math.sin(orb.pitch) * far, o.z + Math.cos(orb.yaw) * R); cam.position.y = Math.max(cam.position.y, track.heightNear(cam.position.x, cam.position.z, spot.i) + 0.25); }
     else { const a = Math.sin(t * 0.12) * 0.22 + spot.cam - track.pts[spot.i].th; cam.position.set(o.x + Math.sin(a) * 8.2, o.y + 1.9, o.z + Math.cos(a) * 8.2); }
-    cam.lookAt(o.x, o.y + 0.75, o.z); if (wide) cam.setViewOffset(innerWidth, innerHeight, innerWidth * (side ? 0.29 : gar ? 0.17 : 0.02), 0, innerWidth, innerHeight); else cam.setViewOffset(innerWidth, innerHeight, 0, innerHeight * 0.18, innerWidth, innerHeight); cam.updateProjectionMatrix(); return;
+    track.keepCam?.(cam.position, spot.i); cam.lookAt(o.x, o.y + 0.75, o.z); if (wide) cam.setViewOffset(innerWidth, innerHeight, innerWidth * (side ? 0.23 : gar ? 0.17 : 0.02), 0, innerWidth, innerHeight); else cam.setViewOffset(innerWidth, innerHeight, 0, innerHeight * 0.18, innerWidth, innerHeight); cam.updateProjectionMatrix(); return;
   }
   if (cam.view?.enabled) cam.clearViewOffset(); const v = Math.hypot(o.vx, o.vz), C = camT;
   if (!C.init) { C.init = true; C.yaw = o.yaw; C.x = o.x; C.y = o.y; C.z = o.z; C.fov = 65; C.dist = 6; }
@@ -266,11 +271,11 @@ function camera(dt, o, t) {
   const la = lookAngle(dt);
   if (o.tumble && cine.on && cine.t < 3.4) { cine.p.x += cine.dx * dt * slowK(); cine.p.z += cine.dz * dt * slowK(); const p = cine.p, gy = track.terrainAt(p.x, p.z) + 2; if (p.y < gy) p.y = gy; const d = Math.hypot(o.x - p.x, o.y - p.y, o.z - p.z), T = cine.t; if (T < 0.05) C.look.set(o.x, o.y + 0.5, o.z); else C.look.lerp(V.set(o.x, o.y + 0.5, o.z), Math.min(1, dt * 10)); cam.position.set(p.x + Math.sin(T * 2.3) * 0.12, p.y + Math.sin(T * 3.1) * 0.1, p.z + Math.cos(T * 1.9) * 0.12); cam.lookAt(C.look); cine.fov += (clamp(780 / Math.max(8, d), 22, 56) - cine.fov) * Math.min(1, dt * 2.5); cam.fov = cine.fov; cam.updateProjectionMatrix(); C.yaw = o.yaw; if (d < 75) return; cine.on = false; }
   if (o.tumble) { V.set(o.x, o.y + 0.6, o.z); C.look.lerp(V, Math.min(1, dt * 9)); let dx = cam.position.x - o.x, dz = cam.position.z - o.z; const l = Math.hypot(dx, dz) || 1, D = 7.5 + Math.min(4, v * 0.12), rest = v < 1 ? dt * 0.18 : 0, tx = o.x + (dx / l * Math.cos(rest) - dz / l * Math.sin(rest)) * D, tz = o.z + (dz / l * Math.cos(rest) + dx / l * Math.sin(rest)) * D, k = Math.min(1, dt * 3.2);
-    const X = cam.position.x + (tx - cam.position.x) * k, Z = cam.position.z + (tz - cam.position.z) * k; cam.position.set(X + sx, Math.max(track.heightAt(X, Z) + 1.6, cam.position.y + (o.y + 3.4 - cam.position.y) * Math.min(1, dt * 3.5)) + sy, Z); cam.fov += (62 - cam.fov) * k; cam.updateProjectionMatrix(); cam.lookAt(C.look); C.yaw = o.yaw; return; }
+    const X = cam.position.x + (tx - cam.position.x) * k, Z = cam.position.z + (tz - cam.position.z) * k; cam.position.set(X + sx, Math.max(track.heightNear(X, Z, me.car.pr.i) + 1.6, cam.position.y + (o.y + 3.4 - cam.position.y) * Math.min(1, dt * 3.5)) + sy, Z); cam.fov += (62 - cam.fov) * k; cam.updateProjectionMatrix(); cam.lookAt(C.look); C.yaw = o.yaw; return; }
   if (camMode === 2 && !finished) { const S = Math.sin(o.yaw), Co = Math.cos(o.yaw); cam.position.set(o.x + S * 0.25 + sx, o.y + 1.36 + sy, o.z - Co * 0.25); cam.rotation.set(o.pitch * 0.8 - 0.04, -o.yaw - clamp(o.beta * 0.45, -0.5, 0.5) - la, o.roll * 0.5 * Math.cos(la)); cam.fov = lerp(72, 86, clamp(v / 45, 0, 1)); cam.updateProjectionMatrix(); return; }
   const vy = v > 4 ? Math.atan2(o.vx, -o.vz) : o.yaw, rel = clamp(angd(o.yaw, vy), -1.2, 1.2), want = o.yaw + rel * 0.62; C.yaw += angd(C.yaw, want) * Math.min(1, dt * 6.5);
   const near = camMode === 1, D = (near ? 4.7 : 6.7) + clamp(v / 45, 0, 1) * 0.9, H = (near ? 1.55 : 2.95) + Math.sin(look.pitch) * 5, S = Math.sin(C.yaw + la), Co = Math.cos(C.yaw + la); C.y += (o.y - C.y) * Math.min(1, dt * 11);
-  const px = o.x - S * D, pz = o.z + Co * D; cam.position.set(px + sx, Math.max(C.y + H, track.heightAt(px, pz) + 0.9) + sy, pz); C.look.set(o.x + S * 3.4, C.y + 1.05 + Math.sin(o.pitch) * 2.4 * Math.cos(la), o.z - Co * 3.4); cam.lookAt(C.look); cam.rotation.z += clamp(-o.beta * 0.05, -0.05, 0.05);
+  const px = o.x - S * D, pz = o.z + Co * D; cam.position.set(px + sx, Math.max(C.y + H, track.heightNear(px, pz, me.car.pr.i) + 0.9) + sy, pz); track.keepCam?.(cam.position, me.car.pr.i); C.look.set(o.x + S * 3.4, C.y + 1.05 + Math.sin(o.pitch) * 2.4 * Math.cos(la), o.z - Co * 3.4); cam.lookAt(C.look); cam.rotation.z += clamp(-o.beta * 0.05, -0.05, 0.05);
   C.fov += (lerp(63, 83, clamp(v / 44, 0, 1)) + (o.boost > 0 ? 9 : 0) - C.fov) * Math.min(1, dt * 4); cam.fov = C.fov; cam.updateProjectionMatrix();
 }
 // искры, пока борт трётся о стену или отбойник: своя машина, боты и друзья одинаково
@@ -282,7 +287,7 @@ function grind(r, o, dt) {
 // огонь из выхлопа: хлопок при сбросе газа и переключении, факел в заносе под газом
 function flames(r, dt) { const c = r.car, th = c.thr || 0, g = r.eng.gear; r.fb = Math.max(0, (r.fb || 0) - dt); if ((r.th0 > 0.6 && th < 0.3 || g > (r.g0 || 1)) && c.speed > 13 && !c.tumble) { r.fb = 0.24; if (r.me) snd.pop(); } r.th0 = th; r.g0 = g; r.fl = c.tumble ? 0 : c.boost > 0 ? 0.85 + Math.random() * 0.15 : r.fb > 0 ? 1 : c.limiting ? 0.1 : c.d > 0.6 && th > 0.8 && c.speed > 9 ? 0.45 + Math.random() * 0.25 : 0; }
 // короткие подсказки: каждая исчезает, как только сделал
-const kb = (k) => `<kbd>${k}</kbd>`, HINTS = touch.on ? [[`Turn and hold ${kb('DRIFT')} for a moment`, () => me.car.d > 0.6, 0]] : [
+const kb = (k) => `<kbd>${k}</kbd>`, HINTS = touch.on ? [[`Steer and hold ${kb('DRIFT')} to slide and slow down`, () => me.car.d > 0.6, 0], [`Let go of ${kb('DRIFT')} to pull out of the corner`, () => me.car.d > 0.4 && !touch.h, 7]] : [
   [`${kb('W')} Gas`, () => me.car.speed > 9, 0], [`Turn, then tap ${kb('Space')} to slide`, () => me.car.d > 0.6 && Math.abs(me.car.beta) > 0.3, 0], [`Keep the gas on and steer to hold the slide`, () => me.score.t > 1.6, 0], [`Lift off the gas to tuck into the corner`, () => me.car.d > 0.5 && me.car.thr < 0.2, 7], [`Hold ${kb('Shift')}: rev limiter, flames and extra points`, () => me.car.bangs > 3, 9], [`Drive through a food box to get a bonus`, () => !!me.item, 14], [`${kb('F')} Use the bonus`, () => !me.item, 12]];
 let guideN = +(localStorage.tougeGuide || 0), hintI = 0, hintT = 0, known = localStorage.tougeKnown === '1';
 function hints(dt) {
@@ -326,8 +331,8 @@ function frame(now) {
   if (state === 'race') { items.update(live ? dt : 0, racers, itemCb); if (live) for (const r of racers) if (r.bot && r.item && !r.fin && (r.itemT -= dt) < 0) { const to = items.target(r, racers); if (!AIMED[r.item] || to && Math.abs(to.o.s - r.o.s) < 80) useItem(r); else r.itemT = 1.5; } if (AIMED[me.item]) { const to = items.target(me, racers); ui.aim(to ? `${to.name} ${Math.round(Math.abs(to.o.s - me.o.s))} m` : 'nobody near'); } else ui.aim(''); }
   else items.update(dt, [], itemCb);
   const o = me.o; camera(dt, o, now / 1000); if (camMode === 2 && state === 'race' && !finished) me.model.group.visible = false; else me.model.group.visible = true;
-  tags(dt);
-  ambience(o.speed, o.slip, world.wet || 0, cur.weather, live, cur.time === 'night');
+  tags(dt); if (state === 'race') { if (camMode === 2 && !o.tumble) ui.tail(innerWidth / 2, innerHeight * 0.74); else { TV.set(o.x - Math.sin(o.yaw) * 2.1, o.y + 0.1, o.z + Math.cos(o.yaw) * 2.1).project(cam); ui.tail((TV.x * 0.5 + 0.5) * innerWidth, (0.5 - TV.y * 0.5) * innerHeight); } }
+  ambience(o.speed, o.slip, world.wet || 0, track.ceil ? 'clear' : cur.weather, live, cur.time === 'night');
   const nk = world.nightK || 0; headlight.intensity = nk * (state === 'race' ? 130 : 45); headlight.color.set(CM.LIGHT_HEX?.[cfg.lights] || '#fff0cc'); if (nk > 0) { const S = Math.sin(o.yaw), C = Math.cos(o.yaw); headlight.position.set(o.x + S * 1.6, o.y + 0.85, o.z - C * 1.6); headlight.target.position.set(o.x + S * 22, o.y - 0.4 + Math.sin(o.pitch) * 22, o.z - C * 22); }
   const lit = 1 - nk * 0.55; fx.tint[0] = lit; fx.tint[1] = lit * (cur.time === 'sunset' ? 0.9 : 1); fx.tint[2] = lit * (cur.time === 'sunset' ? 0.94 : 1.04);
   fx.update(live || state !== 'race' ? dt * slowK() : 0, innerHeight * pr); world.setSeeThrough?.(o.tumble ? 1 : 0); world.update(dt, cam, me.model.group.position, o.speed);

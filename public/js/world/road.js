@@ -15,8 +15,8 @@ export function buildRoad(ctx, group, track, A, bu, litter) {
   for (let i = 0; i < n; i++) {
     const p = P[i], L = lats(p.hw), g = p.grade, nl = Math.hypot(1, g);
     for (let c = 0; c < W; c++) {
-      const l = L[c], x = p.x + p.rx * l, z = p.z + p.rz * l, over = Math.abs(l) - p.hw; let y = p.y;
-      if (over > 1.31) { const t = sstep(1.2, 4, over); y = p.y * (1 - t) + A.ht(x, z) * t - (over > 4.1 ? 0.12 : 0); }
+      let l = L[c]; const cut = p.br && Math.abs(l) > p.hw + 1.75; if (cut) l = Math.sign(l) * (p.hw + 1.75); const x = p.x + p.rx * l, z = p.z + p.rz * l, over = Math.abs(l) - p.hw; let y = p.y;
+      if (cut) y = p.y - 0.8; else if (over > 1.31 && !p.br) { const t = sstep(1.2, 4, over); y = p.y * (1 - t) + A.ht(x, z) * t - (over > 4.1 ? 0.12 : 0); }
       pos.push(x, y, z); nor.push(p.fx * g / nl, 1 / nl, p.fz * g / nl); uv.push(l, p.s); at.push(p.hw, sk[i] * Math.sign(p.k || 1), slow[i]); lm.push(ctx.field.at(x, y, z));
     }
     if (i) for (let c = 0; c < W - 1; c++) { const a = (i - 1) * W + c, b = a + 1, d = a + W, e = d + 1; I.push(a, b, d, b, e, d); }
