@@ -14,7 +14,7 @@ function play(n, g = 1, rate = 1) { const b = S[n]; if (!b || !ctx) return false
 const any = (n, k) => n + (1 + Math.floor(Math.random() * k));
 let wind, rain, squeal, sq2, amb;
 export function initAudio() {
-  if (started) { if (ctx.state !== 'running') ctx.resume(); const t = synG && (menuOn ? TK.my_menu || TK.menu : TK.my_race || TK.race); if (t?.el?.paused && !isHeld()) t.el.play().catch(() => {}); return; } started = true; // телефон пускает звук только после касания
+  if (started) { if (ctx.state !== 'running') ctx.resume(); const t = synG && (menuOn ? TK.my_menu || TK.menu : mine && TK.my_race || TK.race); if (t?.el?.paused && !isHeld()) t.el.play().catch(() => {}); return; } started = true; // телефон пускает звук только после касания
   ctx = new AudioContext(); const comp = N('DynamicsCompressor', { threshold: -14, ratio: 5 }); master = N('Gain', { gain: 0.9 }); master.connect(comp).connect(ctx.destination); sfx = N('Gain'); mus = N('Gain'); sfx.connect(master); mus.connect(master);
   noiseBuf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
   wind = loop(500, 0.5, 'lowpass'); rain = loop(3800, 0.35); squeal = loop(1050, 9); sq2 = loop(1650, 12); amb = loop(320, 0.6);
@@ -84,7 +84,7 @@ export function ambience(speed, slip, wet, weather, on, night = false, beta = 0.
 }
 // --- список треков меню: 0 — встроенная мелодия, дальше sfx/m1..m7.m4a (art-source/audio/menu/city.py, lofi.py); играют по кругу
 export const MENU = ['Midnight Drift Club', 'Vending Machine Glow', 'Rain on the Guardrail', 'Last Train Home', 'Harbor Lights', 'Paper Lanterns', 'Slow Train to Nara', 'Neon in the Pond'];
-let mi = 0, mt = 0, miss = 0; export const inRace = () => !menuOn, menuTrack = () => (menuOn ? myMusic.menu?.name || MENU[mi] : myMusic.race?.name || MENU[ri]), menuWait = () => menuOn && !!mi && !myMusic.menu && !!TK.pl && TK.pl.el.readyState < 3, menuLive = () => ctx?.state === 'running' && !isHeld() && vol.music > 0 && !vol.mute;
+let mi = 0, mt = 0, miss = 0; export const inRace = () => !menuOn, menuTrack = () => (menuOn ? myMusic.menu?.name || MENU[mi] : mine && myMusic.race?.name || MENU[ri]), menuWait = () => menuOn && !!mi && !myMusic.menu && !!TK.pl && TK.pl.el.readyState < 3, menuLive = () => ctx?.state === 'running' && !isHeld() && vol.music > 0 && !vol.mute;
 // пауза плеера: отдельно для меню и заезда, новый заезд всегда начинается с музыкой
 const held = { menu: false, race: false }; export const isHeld = () => held[menuOn ? 'menu' : 'race']; export function playPause() { const k = menuOn ? 'menu' : 'race'; held[k] = !held[k]; if (!held[k] && (vol.mute || !vol.music)) musicOnOff(); menuMusic(menuOn); }
 let was = 0.55; export function musicOnOff() { if (vol.mute || !vol.music) { vol.mute = false; if (!vol.music) vol.music = was; } else { was = vol.music; vol.music = 0; } applyVol(); }
@@ -92,7 +92,9 @@ let was = 0.55; export function musicOnOff() { if (vol.mute || !vol.music) { vol
 let ri = 0, rmiss = 0; const deck = { q: [], h: [] }; try { Object.assign(deck, JSON.parse(localStorage.touge_deck || '{}')); } catch { /* новая колода */ }
 // спокойный режим: свои неспешные песни и свой счёт повторов
 const CALM = [3, 5, 6, 7]; let calm = false, cq = []; export const calmMusic = (on) => { calm = !!on; };
+let mine = false; // своя песня игрока идёт в общую очередь, через одну с песнями игры
 export function raceTrack(d = 1) {
+  mine = !!TK.my_race && !mine; if (mine) { TK.my_race.el.currentTime = 0; menuMusic(menuOn); return; }
   if (calm) { if (!cq.length) { cq = CALM.slice().sort(() => Math.random() - 0.5); if (cq[0] === ri) cq.push(cq.shift()); } ri = cq.shift(); } else
   if (d === -1 && deck.h.length > 1) { deck.q.unshift(deck.h.pop()); ri = deck.h[deck.h.length - 1]; } else { if (!deck.q.length) { deck.q = MENU.map((_, i) => i).slice(1); for (let i = deck.q.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [deck.q[i], deck.q[j]] = [deck.q[j], deck.q[i]]; } if (deck.q[0] === deck.h[deck.h.length - 1]) deck.q.push(deck.q.shift()); } ri = deck.q.shift(); deck.h.push(ri); deck.h = deck.h.slice(-8); }
   try { localStorage.touge_deck = JSON.stringify(deck); } catch { /* без памяти */ } if (!ctx) return;
@@ -108,7 +110,7 @@ setInterval(() => { if (ctx?.state === 'running' && menuOn && !held.menu && !mi 
 // --- музыка: меню — sfx/menu.wav или menu.m4a (на сайте их нет, играет синтез), заезд — raceTrack, запасной вариант — синтез
 let synG = null, menuOn = true; const TK = {};
 export function menuMusic(on) {
-  const fresh = on !== menuOn; menuOn = on; if (fresh && !on) { held.race = false; if (TK.my_race) TK.my_race.el.currentTime = 0; raceTrack(); return; } const h = isHeld(); if (!ctx || !synG) return; const cur = on ? TK.my_menu || (mi ? TK.pl : TK.menu) : TK.my_race || TK.race;
+  const fresh = on !== menuOn; menuOn = on; if (fresh && !on) { held.race = false; raceTrack(); return; } const h = isHeld(); if (!ctx || !synG) return; const cur = on ? TK.my_menu || (mi ? TK.pl : TK.menu) : mine && TK.my_race || TK.race;
   for (const k of ['menu', 'pl', 'race', 'my_menu', 'my_race']) { const t = TK[k]; if (!t) continue; const up = t === cur && !h; set(t.g.gain, up ? t.v : 0, up ? 0.5 : 0.35); if (!t.el) continue; clearTimeout(t.w); if (up) { if (fresh && k.endsWith('race')) t.el.currentTime = 0; t.el.play().catch(() => {}); } else t.w = setTimeout(() => t.el.pause(), h ? 700 : 2500); }
   set(synG.gain, cur || h ? 0 : 1, cur ? 0.25 : 0.7);
 }
@@ -123,7 +125,7 @@ function myPlug(k) {
   if (ctx && myMusic[k]) {
     if (!hall) { const n = ctx.sampleRate * 3.2 | 0, b = ctx.createBuffer(2, n, ctx.sampleRate); for (let c = 0; c < 2; c++) { const d = b.getChannelData(c); let y = 0; for (let i = 0; i < n; i++) { const t = i / ctx.sampleRate; y += ((Math.random() * 2 - 1) - y) * 0.45; d[i] = y * Math.exp(-t * 1.9) * Math.min(1, t / 0.02); } } hall = b; }
     const el = new Audio(URL.createObjectURL(myMusic[k])), g = N('Gain', { gain: 0 }), dry = N('Gain'), wet = N('Gain', { gain: 0 }), cv = N('Convolver', { buffer: hall }), hp = N('BiquadFilter', { type: 'highpass', frequency: 220 }), src = ctx.createMediaElementSource(el);
-    el.loop = true; el.preservesPitch = false; src.connect(dry).connect(g); src.connect(hp).connect(cv).connect(wet).connect(g); g.connect(mus); TK[id] = { el, g, dry, wet, v: 0.85 }; myFx();
+    el.loop = k !== 'race'; if (k === 'race') el.onended = () => { if (!menuOn) raceTrack(); }; el.preservesPitch = false; src.connect(dry).connect(g); src.connect(hp).connect(cv).connect(wet).connect(g); g.connect(mus); TK[id] = { el, g, dry, wet, v: 0.85 }; myFx();
   }
   menuMusic(menuOn);
 }

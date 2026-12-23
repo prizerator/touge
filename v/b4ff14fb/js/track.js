@@ -6,10 +6,17 @@ export const STEP = 2, CELL = 5;
 const S = (l, b) => ['s', l, 0, b], T = (r, d, b) => ['t', r, d, b];
 export const TRACKS = {
   // серпантин: шпильки радиусом 20–30 м почти без прямых; 'tn' — туннель сквозь гору
+  // большие петли по рисунку автора (24.12): 'ov' — эстакада, дорога проходит над собой
   sakura: { name: 'Sakura Pass', biome: 'sakura', seed: 11, grade: 0.07, segs: [
-    S(60), T(44, 50), T(30, -110), T(26, 140), S(14), T(24, -160), S(16), T(23, 165), S(10), T(24, -165), T(27, 150), T(32, -110), S(50, 'hx'), T(35, 810, 'hx'), S(45, 'hx'),
-    T(28, -120), S(12), T(25, 145), S(18, 'tn'), T(38, -160, 'tn'), S(18, 'tn'), T(24, 165), S(16), T(23, -165), T(25, 160), T(32, -125), S(22, 'br'), T(60, 80, 'br'), T(48, -115, 'br'), T(46, 120, 'br'), T(54, -85, 'br'), S(22, 'br'),
-    T(27, 125), S(14), T(24, -160), S(20), T(23, 165), S(12), T(23, -165), S(52), T(26, 160), T(36, -95), T(48, 40), S(105)] },
+    // петля к воде и обратно, язык в гору, мелкий зигзаг
+    S(60), T(44, 55), T(40, 35), S(20), T(30, 50), T(36, -225), S(90), T(30, 200), S(24), T(21, -175), T(22, 75), T(22, -95), S(70), T(31, 215), S(20), T(26, -75), T(28, 60), T(33, -210), S(70), T(28, 180), S(20),
+    // спираль вокруг дерева, большая дуга, быстрый спуск
+    S(50, 'hx'), T(35, -855, 'hx'), S(45, 'hx'), S(60), T(95, 75), T(60, 50), S(40), T(50, 45),
+    // восьмёрка: две петли, дорога дважды проходит над собой; острый угол, туннель
+    S(26), S(56, 'ov'), T(36, 275), S(52), S(60, 'ov'), T(36, -275), S(106), T(27, -158), S(84), T(25, 138), S(18, 'tn'), T(38, -170, 'tn'), S(18, 'tn'),
+    // мост в облаках со своей спиралью, финиш
+    S(16), T(24, 140), S(22, 'br'), T(46, -170, 'br'), S(24, 'br'), T(40, 200, 'br'), T(42, -470, 'br'), S(22, 'br'), T(26, 90), T(24, -165), T(30, 110), T(50, -40), S(105)
+  ] },
   momiji: { name: 'Momiji Hairpins', biome: 'autumn', seed: 29, grade: 0.075, segs: [
     S(56), T(40, -60), T(25, 140), S(14), T(22, -165), S(24), T(21, 175), S(20), T(21, -180), S(26), T(21, 180), S(16), T(23, -175), T(38, 40), S(24, 'br'), T(46, 110, 'br'), T(38, -150, 'br'), T(40, 165, 'br'), T(54, -60, 'br'), S(24, 'br'),
     T(26, -110), S(16), T(22, 175), S(18, 'tn'), T(34, -180, 'tn'), S(18, 'tn'), T(22, 180), S(22), T(21, -175), S(18), T(23, 180), T(36, -35), S(50, 'hx'), T(32, -450, 'hx'), S(45, 'hx'),
@@ -31,13 +38,14 @@ export function noise2(x, y, s = 0) {
 }
 export const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-export function createTrack(id) {
+// hard — усиленный режим: дорога уже, ремонта больше
+export function createTrack(id, hard = false) {
   const def = TRACKS[id] || TRACKS.sakura;
   // 1. кривизна по длине, сглаженная (плавный вход в поворот)
   let k = []; const B = [], TN = [];
   for (const g of def.segs || []) {
     const len = g[0] === 's' ? g[1] : g[1] * Math.abs(g[2]) * Math.PI / 180, c = g[0] === 's' ? 0 : Math.sign(g[2]) / g[1];
-    const n = Math.max(1, Math.round(len / STEP)); for (let i = 0; i < n; i++) { k.push(c * len / (n * STEP)); B.push(g[3] === 'br' ? 1 : g[3] === 'hx' ? 2 : 0); TN.push(g[3] === 'tn' ? 1 : 0); }
+    const n = Math.max(1, Math.round(len / STEP)); for (let i = 0; i < n; i++) { k.push(c * len / (n * STEP)); B.push(g[3] === 'br' ? 1 : g[3] === 'hx' ? 2 : g[3] === 'ov' ? 3 : 0); TN.push(g[3] === 'tn' ? 1 : 0); }
   }
   const loop = def.laps || 0, ring = def.path && closed(def.path); if (ring) k = ring.k;
   if (!ring) for (let pass = 0; pass < 2; pass++) k = k.map((_, i) => { let s = 0; for (let j = -4; j <= 4; j++) s += k[i + j] || 0; return s / 9; });
@@ -46,7 +54,7 @@ export function createTrack(id) {
   let x = 0, z = 0, y = 0, th = 0;
   for (let i = 0; i < n; i++) {
     const s = i * STEP, tight = Math.min(1, Math.abs(k[i]) * 32);
-    P.push({ i, s, x, y, z, th, k: k[i], br: B[i] || 0, tn: TN[i] || 0, hw: def.hw || (B[i] === 2 ? 7 : B[i] ? 6.4 : 5.6) + (B[i] ? 0.4 : 1.7) * tight, fx: Math.sin(th), fz: -Math.cos(th), rx: Math.cos(th), rz: Math.sin(th), side: { '-1': 'soft', 1: 'soft' }, grade: 0 });
+    P.push({ i, s, x, y, z, th, k: k[i], br: B[i] || 0, tn: TN[i] || 0, hw: (def.hw || (B[i] === 2 ? 7 : B[i] ? 6.4 : 5.6) + (B[i] ? 0.4 : 1.7) * tight) * (hard ? 0.93 : 1), fx: Math.sin(th), fz: -Math.cos(th), rx: Math.cos(th), rz: Math.sin(th), side: { '-1': 'soft', 1: 'soft' }, grade: 0 });
     const edge = smooth(0, 60, s) * smooth(0, 90, (n - i) * STEP);
     let u = 0; for (let j = -10; j <= 10; j++) u += B[i + j] ? 1 / 21 : 0; const g = def.grade * (0.35 + 0.65 * edge) * (1 + (0.45 * Math.sin(s / 95 + def.seed) + 0.25 * Math.sin(s / 37)) * (1 - u) + (B[i] === 1 ? -0.35 * u : 0.1 * u));
     P[i].grade = g; if (ring) { const q = ring.p[i]; Object.assign(P[i], { x: q.x, z: q.z, th: q.th, fx: Math.sin(q.th), fz: -Math.cos(q.th), rx: Math.cos(q.th), rz: Math.sin(q.th) }); continue; } th += k[i] * STEP; x += Math.sin(th) * STEP; z -= Math.cos(th) * STEP; y -= g * STEP;
@@ -54,7 +62,7 @@ export function createTrack(id) {
   const drop = -y; for (const p of P) p.y += drop + 60; // финиш на высоте 60 м
   if (loop) for (const p of P) { p.y = def.y; p.grade = 0; }
   // мосты: насколько далеко от конца (у концов опираются на склон) и самый нижний виток рядом
-  for (let i = 0; i < n; i++) if (P[i].br) { let e = 0; while (e < 12 && P[i - e]?.br && P[i + e]?.br) e++; P[i].be = smooth(1, 12, e); P[i].low = P[i].y; for (let j = Math.max(0, i - 420); j < Math.min(n, i + 420); j += 2) if (P[j].br && Math.hypot(P[j].x - P[i].x, P[j].z - P[i].z) < 24) P[i].low = Math.min(P[i].low, P[j].y); }
+  for (let i = 0; i < n; i++) if (P[i].br) { let e = 0; while (e < 12 && P[i - e]?.br && P[i + e]?.br) e++; P[i].be = smooth(1, 12, e); P[i].low = P[i].y; for (let j = Math.max(0, i - 420); j < Math.min(n, i + 420); j += 2) if ((P[j].br || P[j].y < P[i].y - 7) && Math.hypot(P[j].x - P[i].x, P[j].z - P[i].z) < 24) P[i].low = Math.min(P[i].low, P[j].y); }
   // 3. сетка высот
   const M = 260; let x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9;
   for (const p of P) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); }
@@ -80,7 +88,7 @@ export function createTrack(id) {
     }
   }
   // под мостами — пропасть: чем дальше от моста, тем выше земля
-  for (let i = 0; i < n; i += 2) { const p = P[i]; if (!p.br) continue; const ci = Math.round((p.x - x0) / CELL), cj = Math.round((p.z - z0) / CELL), dp = p.y - 0.4 - (p.br === 1 ? 46 : 20) * p.be, sl = p.br === 1 ? 0.5 : 0.75; for (let j = Math.max(0, cj - 30); j <= Math.min(nz - 1, cj + 30); j++) for (let a = Math.max(0, ci - 30); a <= Math.min(nx - 1, ci + 30); a++) { const v = dp + sl * Math.max(0, Math.hypot(x0 + a * CELL - p.x, z0 + j * CELL - p.z) - p.hw - 4), q = j * nx + a; if (v < CV[q]) CV[q] = v; } }
+  for (let i = 0; i < n; i += 2) { const p = P[i]; if (!p.br) continue; const ci = Math.round((p.x - x0) / CELL), cj = Math.round((p.z - z0) / CELL), dp = Math.min(p.y - 0.4 - (p.br === 1 ? 46 : p.br === 3 ? 13 : 20) * p.be, p.low < p.y - 3 && p.br === 3 ? p.low - 0.6 : 1e9), sl = p.br === 1 ? 0.5 : p.br === 3 ? 0.9 : 0.75; for (let j = Math.max(0, cj - 30); j <= Math.min(nz - 1, cj + 30); j++) for (let a = Math.max(0, ci - 30); a <= Math.min(nx - 1, ci + 30); a++) { const v = dp + sl * Math.max(0, Math.hypot(x0 + a * CELL - p.x, z0 + j * CELL - p.z) - p.hw - 4), q = j * nx + a; if (v < CV[q]) CV[q] = v; } }
   const bx = [1e9, -1e9, 1e9, -1e9]; for (const p of P) { bx[0] = Math.min(bx[0], p.x); bx[1] = Math.max(bx[1], p.x); bx[2] = Math.min(bx[2], p.z); bx[3] = Math.max(bx[3], p.z); }
   for (let j = 0; j < nz; j++) for (let a = 0; a < nx; a++) {
     const q = j * nx + a, wx = x0 + a * CELL, wz = z0 + j * CELL, far = smooth(12, 70, D[q]);
@@ -140,11 +148,11 @@ export function createTrack(id) {
   for (const sd of [-1, 1]) for (let i = 0; i + 4 < n + (loop ? 1 : 0); i += 4) if (P[i].side[sd] === 'rail' && P[i + 3].side[sd] === 'rail') { rails.push({ id: rails.length, i0: i, i1: i + 4, sd, broken: false }); for (let j = i; j < i + 4; j++) P[j].rail = { ...(P[j].rail || {}), [sd]: rails.length - 1 }; }
     else for (let j = i; j < i + 4; j++) if (P[j].side[sd] === 'rail') P[j].side[sd] = 'open';
   // дорожные работы (перекрыта одна полоса) и коробки с бонусами — на спокойных участках, одинаково у всех игроков
-  const calm = (a, b) => { for (let i = a; i <= b; i++) if (Math.abs(P[i].k) > 0.017 || P[i].br || P[i].tn) return false; return true; }, works = [], boxes = [];
-  for (let i = 150; i < n - 170 && works.length < 2 && !loop; i++) if (calm(i - 5, i + 13) && hash(i * 1.7 + def.seed) < 0.3) { works.push({ i0: i, i1: i + 11, sd: hash(i * 5.3 + def.seed) < 0.5 ? 1 : -1 }); i += Math.floor(n / 4.2); }
+  const calm = (a, b) => { for (let i = a; i <= b; i++) if (Math.abs(P[i].k) > (hard ? 0.026 : 0.017) || P[i].br || P[i].tn) return false; return true; }, works = [], boxes = [];
+  for (let i = 150; i < n - 170 && works.length < (hard ? 5 : 2) && !loop; i++) if (calm(i - 5, i + 13) && hash(i * 1.7 + def.seed) < (hard ? 0.5 : 0.3)) { works.push({ i0: i, i1: i + 11, sd: hash(i * 5.3 + def.seed) < 0.5 ? 1 : -1 }); i += Math.floor(n / (hard ? 9 : 4.2)); }
   for (let i = loop ? 60 : 95; i < n - (loop ? 30 : 110); i++) if (Math.abs(P[i].k) < (loop ? 0.03 : 0.05) && P[i].br !== 2 && works.every((w) => i < w.i0 - 45 || i > w.i1 + 20)) { for (const l of [-2.1, 2.1]) boxes.push({ i, x: P[i].x + P[i].rx * l, y: P[i].y, z: P[i].z + P[i].rz * l }); i += loop ? 95 : 130; }
   // спираль: середина, верх, низ, радиус
-  let helix = null; { const H = P.filter((p) => p.br === 2 && Math.abs(p.k) > 0.022); if (H.length) { const m = H[H.length >> 1], r = 1 / Math.abs(m.k), s = Math.sign(m.k); helix = { x: m.x + m.rx * s * r, z: m.z + m.rz * s * r, r, top: H[0].y, low: H[H.length - 1].y }; } }
+  let helix = null; { const h0 = P.findIndex((p) => p.br === 2), H = []; for (let i = h0; i >= 0 && P[i]?.br === 2; i++) if (Math.abs(P[i].k) > 0.022) H.push(P[i]); if (H.length) { const m = H[H.length >> 1], r = 1 / Math.abs(m.k), s = Math.sign(m.k); helix = { x: m.x + m.rx * s * r, z: m.z + m.rz * s * r, r, top: H[0].y, low: H[H.length - 1].y }; } }
   // камера в помещении: не дальше бортика и ниже потолка
   const keepCam = def.ceil ? (v, hint) => { const q = project(v.x, v.z, hint), m = q.hw + 1.3, l = Math.min(m, Math.max(-m, q.lat)); if (l !== q.lat) { v.x += q.rx * (l - q.lat); v.z += q.rz * (l - q.lat); } v.y = Math.min(v.y, def.y + def.ceil - 0.95); } : null;
   // туннель: камера не выходит сквозь стены и свод, пока сама внутри
