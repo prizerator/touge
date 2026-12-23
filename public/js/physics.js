@@ -28,7 +28,7 @@ export class Car {
   }
   place(i, lat) {
     const p = this.track.pts[clamp(i, 0, this.track.n - 1)];
-    Object.assign(this, { x: p.x + p.rx * lat, z: p.z + p.rz * lat, y: p.y, vx: 0, vz: 0, vy: 0, yaw: p.th, r: 0, steer: 0, delta: 0, d: 0, dt0: 0, hint: i, air: 0, grounded: true, tumble: 0, pitch: -p.grade, roll: 0, wb: 0, hbk: 0, wreck: 0, rest: 0, rev: 0, limT: 0, limN: 0, limAuto: 0, limiting: false, hop: 0, hopV: 0, hopP: 0, bangs: 0, wallT: 0, hitT: 0, pen0: 0, boost: 0, slick: 0, sticky: 0, flat: 0, spinT: 0, flame: 0, qx: 0, qy: 0, qz: 0, qw: 1, wx: 0, wy: 0, wz: 0, bodyRoll: 0, bodyPitch: 0, beta: 0, wheel: 0, slip: 0, safeI: i, stuck: 0, thr: 0, braking: false, hb: false, off: false, lastAx: 0 });
+    Object.assign(this, { x: p.x + p.rx * lat, z: p.z + p.rz * lat, y: p.y, vx: 0, vz: 0, vy: 0, yaw: p.th, r: 0, steer: 0, delta: 0, d: 0, dt0: 0, hint: i, air: 0, grounded: true, tumble: 0, pitch: -p.grade, roll: 0, wb: 0, hbk: 0, wreck: 0, rest: 0, rev: 0, limT: 0, limN: 0, limAuto: 0, limiting: false, sag: 0, hop: 0, hopV: 0, hopP: 0, bangs: 0, wallT: 0, hitT: 0, pen0: 0, boost: 0, slick: 0, sticky: 0, flat: 0, spinT: 0, flame: 0, qx: 0, qy: 0, qz: 0, qw: 1, wx: 0, wy: 0, wz: 0, bodyRoll: 0, bodyPitch: 0, beta: 0, wheel: 0, slip: 0, safeI: i, stuck: 0, thr: 0, braking: false, hb: false, off: false, lastAx: 0 });
     this.pr = this.track.project(this.x, this.z, i);
   }
   get speed() { return Math.hypot(this.vx, this.vz); }
@@ -105,13 +105,17 @@ export class Car {
     this.r += rAcc * dt; this.r *= 1 - Math.min(1, dt * (this.grounded ? 0.5 + 3 * (1 - smooth(0, 3, v)) : 0.2)); this.r = clamp(this.r, -3.4, 3.4); if (this.spinT > 0) { this.spinT -= dt; if (this.grounded && v > 3) this.r = (this.spinD || 1) * 6.6 * Math.min(1, this.spinT * 4 + 0.25); }
     this.yaw = wrap(this.yaw + this.r * dt); this.vx += ax * dt; this.vz += az * dt;
     if (this.grounded && v < 0.35 && !inp.thr && !inp.brk) { this.vx *= 0.8; this.vz *= 0.8; }
-    this.x += this.vx * dt; this.z += this.vz * dt; this.pr = tr.project(this.x, this.z, this.hint); this.hint = this.pr.i;
+    const x0 = this.x, z0 = this.z; this.x += this.vx * dt; this.z += this.vz * dt; this.pr = tr.project(this.x, this.z, this.hint);
+    if (tr.moundHit?.(this.x, this.z, this.y, this.pr)) { // упёрлась в насыпь или портал туннеля снаружи: внутрь не пускает
+      const q = Math.hypot(this.vx, this.vz); this.x = x0; this.z = z0; this.pr = tr.project(x0, z0, this.hint); this.vx *= -0.25; this.vz *= -0.25; if (q > 4) { this.hitT = 1.5; this.events.push({ k: 'hit', v: Math.min(9, q * 0.5) }); this.hurt('f', Math.min(0.2, q * 0.008)); }
+    }
+    this.hint = this.pr.i;
     // --- вертикаль
-    const h = tr.heightAt(this.x, this.z, this.pr); const ny = this.y + (this.vy - 13 * dt) * dt;
+    const h = tr.heightAt(this.x, this.z, this.pr, this.y); const ny = this.y + (this.vy - 13 * dt) * dt;
     if (this.grounded) {
-      const gvy = (h - this.y) / dt;
-      if (h < ny - 0.16 || gvy < this.vy - 260 * dt && h < ny - 0.05) { this.grounded = false; this.air = 0; this.vy = clamp(this.vy, -6, 2); this.y = Math.min(ny, this.y + 0.02); } // наехал на бугор — не взлетает
-      else { this.vy = clamp(gvy, -14, 14); this.y = h; if (gvy > v * 1.15 + 4) { this.vx *= 0.9; this.vz *= 0.9; } }
+      const rough = Math.abs(this.pr.lat) > this.pr.hw + 1.2 && !/wall|guard/.test(this.pr.p.side[side]), sg = this.sag, gvy = (h - this.y + sg) / dt; // по обочине и траве подвеска сглаживает неровности: машина не скачет
+      if (rough ? h < ny - 0.3 - Math.max(0, sg) : h < ny - sg - 0.16 || gvy < this.vy - 260 * dt && h < ny - sg - 0.05) { this.sag = 0; this.grounded = false; this.air = 0; this.vy = clamp(this.vy, -6, 2); this.y = Math.min(ny, this.y + 0.02); } // наехал на бугор — не взлетает
+      else { const y0 = this.y; const e = clamp(this.sag, -0.4, 0.4) * (1 - Math.min(1, dt * 9)); this.y = rough ? y0 + (h - y0) * Math.min(1, dt * 22) : h + (Math.abs(e) < 0.004 ? 0 : e); this.sag = this.y - h; this.vy = clamp(rough ? (this.y - y0) / dt : gvy, -14, 14); if (!rough && gvy > v * 1.15 + 4) { this.vx *= 0.9; this.vz *= 0.9; } }
     } else {
       this.air += dt; this.vy -= 13 * dt; this.y += this.vy * dt; this.pitch -= dt * 0.22;
       if (this.y <= h) { const hit = -this.vy - 2; this.y = h; this.grounded = true; if (hit > 5) { this.hurt('f', (hit - 5) * 0.03); this.events.push({ k: 'hit', v: hit }); } this.vy = 0; }
@@ -130,7 +134,7 @@ export class Car {
     if (this.limiting) {
       this.limT -= dt; if (this.limT <= 0) {
         const L = LIMITERS[this.limType], n = ++this.limN, R = ((Math.sin(n * 91.7) * 43758.5) % 1 + 1) % 1, k = L[2] * (auto && !inp.rev ? 0.6 : 1); this.limT = 1 / L[0] * (1 + (R - 0.5) * 2 * L[1]);
-        const hk = this.wallT > 0 ? 0 : 1; this.hopV += 0.75 * k * hk; this.hopP += 0.32 * k * hk * (R > 0.3 ? 1 : -0.6); if (this.grounded && v > 4) this.r += (R - 0.5) * 1.5 * L[3] * k * (0.4 + this.d); this.bangs++; this.events.push({ k: 'bang', v: k, q: R });
+        const hk = this.wallT > 0 ? 0 : Math.max(0, 1 - this.dmgTotal * 2.5); /* побитая машина не подпрыгивает */ this.hopV += 0.75 * k * hk; this.hopP += 0.32 * k * hk * (R > 0.3 ? 1 : -0.6); if (this.grounded && v > 4) this.r += (R - 0.5) * 1.5 * L[3] * k * (0.4 + this.d); this.bangs++; this.events.push({ k: 'bang', v: k, q: R });
       }
     } else this.limT = 0;
     this.hopV += (-this.hop * 260 - this.hopV * 13) * dt; this.hop = Math.max(-0.03, this.hop + this.hopV * dt); this.hopA = (this.hopA || 0) + (this.hopP - (this.hopA || 0) * 9) * dt * 6; this.hopP *= 1 - Math.min(1, dt * 9);
@@ -148,7 +152,7 @@ export class Car {
     if (rail && back > 0 && !this.soft && ir > 1.5) rail.wear = (rail.wear || 0) + ir; // отбойник копит удары
     if (rail && back > 0 && !this.soft && (ir > 6 || ir > 2.5 && rail.wear > 8)) { rail.broken = true; this.hitT = 1.5; this.hurt(cx > 0 ? 'f' : 'r', 0.3, Math.sign(cy) * Math.min(1, 1.6 * Math.abs(c))); this.vx *= 0.86; this.vz *= 0.86; this.events.push({ k: 'rail', id: rail.id, vx: this.vx, vz: this.vz, v: ir }); return; }
     /* с изнанки отбойник не держит: машина, попавшая за него, сносит секцию и выезжает на дорогу, а не застревает */
-    if (back < 0 && im > 0.35) { rail.broken = true; this.vx *= 0.92; this.vz *= 0.92; this.events.push({ k: 'rail', id: rail.id, vx: this.vx, vz: this.vz, v: Math.max(3, im) }); return; }
+    if (back < 0 && ir > 0.35) { rail.broken = true; this.vx *= 0.92; this.vz *= 0.92; this.events.push({ k: 'rail', id: rail.id, vx: this.vx, vz: this.vz, v: Math.max(3, ir) }); return; }
     // наехал на торец: теряет скорость и плавно соскальзывает вбок, без рывка и прыжка
     if (was <= 0 && pen > 0.45) { const v = this.speed; if (v > 4) { this.vx *= 0.7; this.vz *= 0.7; this.hitT = 1.5; this.events.push({ k: 'hit', v: Math.min(9, v * 0.4) }); this.hurt('f', Math.min(0.12, v * 0.004), Math.sign(cy)); } }
     // касание: каждый угол у стены не даёт двигаться в неё (с учётом вращения), поэтому машина скользит вдоль, а не бьётся о стену каждый кадр
@@ -175,8 +179,8 @@ export class Car {
     if (this.rest > 1.2) { this.vx = this.vy = this.vz = this.wx = this.wy = this.wz = 0; return; }
     this.vy -= 12 * dt; this.x += this.vx * dt; this.z += this.vz * dt; this.y += this.vy * dt; this.pr = tr.project(this.x, this.z, this.hint); this.hint = this.pr.i;
     let { qx: x, qy: y, qz: z, qw: w, wx, wy, wz } = this; const h2 = dt * 0.5; x += h2 * (wx * w + wy * z - wz * y); y += h2 * (wy * w + wz * x - wx * z); z += h2 * (wz * w + wx * y - wy * x); w += h2 * (-wx * this.qx - wy * this.qy - wz * this.qz); const ql = Math.hypot(x, y, z, w); this.qx = x / ql; this.qy = y / ql; this.qz = z / ql; this.qw = w / ql;
-    const e = 1.4, gx = (tr.heightNear(this.x + e, this.z, this.hint) - tr.heightNear(this.x - e, this.z, this.hint)) / (2 * e), gz = (tr.heightNear(this.x, this.z + e, this.hint) - tr.heightNear(this.x, this.z - e, this.hint)) / (2 * e), l = Math.hypot(gx, 1, gz), nx = -gx / l, ny = 1 / l, nz = -gz / l;
-    const A = [this.axis(0), this.axis(1), this.axis(2)], dt3 = (a) => a[0] * nx + a[1] * ny + a[2] * nz, dr = dt3(A[0]), du = dt3(A[1]), df = dt3(A[2]), ext = Math.abs(dr) * 0.86 + Math.abs(du) * 0.6 + Math.abs(df) * 1.95, cy = this.y + 0.6, hh = tr.heightNear(this.x, this.z, this.hint), pen = ext - (cy - hh) * ny;
+    const e = 1.4, gx = (tr.heightNear(this.x + e, this.z, this.hint, this.y) - tr.heightNear(this.x - e, this.z, this.hint, this.y)) / (2 * e), gz = (tr.heightNear(this.x, this.z + e, this.hint, this.y) - tr.heightNear(this.x, this.z - e, this.hint, this.y)) / (2 * e), l = Math.hypot(gx, 1, gz), nx = -gx / l, ny = 1 / l, nz = -gz / l;
+    const A = [this.axis(0), this.axis(1), this.axis(2)], dt3 = (a) => a[0] * nx + a[1] * ny + a[2] * nz, dr = dt3(A[0]), du = dt3(A[1]), df = dt3(A[2]), ext = Math.abs(dr) * 0.86 + Math.abs(du) * 0.6 + Math.abs(df) * 1.95, cy = this.y + 0.6, hh = tr.heightNear(this.x, this.z, this.hint, this.y), pen = ext - (cy - hh) * ny;
     if (pen > 0) {
       this.y += Math.min(pen, 0.5) * ny + Math.max(0, pen - 0.5); const vn = this.vx * nx + this.vy * ny + this.vz * nz; const im = Math.max(0, -vn);
       if (vn < 0) { const j = im * (im > 3 ? 1.36 : 1); this.vx += nx * j; this.vy += ny * j; this.vz += nz * j; }
@@ -233,7 +237,7 @@ export class Score {
 }
 
 // Автопилот: соперники-боты и тесты. grip — смелость в поворотах, top — предел на прямых, turn — насколько выкручивает руль в заносе
-export const BOT = { grip: 4.9, top: 26, turn: 0.75, mad: 1.1 };
+export const BOT = { grip: 8.5, top: 34, turn: 0.75, mad: 0.634, madTop: 26 };
 export class Bot {
   constructor(skill = 0.8, lane = 0, seed = 1) { this.sk = skill; this.lane = lane; this.seed = seed; this.hbT = 0; this.cd = 0; this.t = 0; this.inp = { steer: 0, thr: 0, brk: 0, hb: false }; }
   think(dt, c) {
@@ -244,7 +248,7 @@ export class Bot {
     const f = this.foe; this.ramT = (this.ramT || 0) + dt; if (this.ramT > 5.5) this.ramT = 0; const ram = f && !wk && this.ramT < 4 && f.ds > -16 && f.ds < 18 ? clamp(f.lat + (Math.abs(f.ds) < 5 ? Math.sign(f.lat - c.pr.lat) * 2.5 : 0), -c.pr.hw + 1.9, c.pr.hw - 1.9) : null; if (ram !== null) lane = ram;
     const tx = q.x + q.rx * lane - c.x, tz = q.z + q.rz * lane - c.z, dir = v > 3 ? Math.atan2(c.vx, -c.vz) : c.yaw, err = wrap(Math.atan2(tx, -tz) - dir);
     const hot = c.hot, B = BOT; // темп свой и постоянный: никого не ждёт и не догоняет
-    let vmax = 60; for (let j = 0; j < 45; j++) { const p = P[Math.min(tr.n - 1, i + j)], k = Math.abs(p.k); if (k > 0.004) { const vc = Math.sqrt(B.grip * hot.pull * (hot.pow > 1 ? B.mad : 1) * (tr.slick || 1) * (0.3 + 0.7 * this.sk) * (1 - 0.2 * c.wet) / k); vmax = Math.min(vmax, Math.sqrt(vc * vc + 2 * 6 * Math.max(0, j * 2 - 6))); } } vmax = Math.min(vmax, B.top * hot.top * (0.75 + 0.25 * this.sk)) * (ram !== null && f.ds > 2 ? 1.12 : 1);
+    let vmax = 60; for (let j = 0; j < 45; j++) { const p = P[Math.min(tr.n - 1, i + j)], k = Math.abs(p.k); if (k > 0.004) { const vc = Math.sqrt(B.grip * hot.pull * (hot.pow > 1 ? B.mad : 1) * (tr.slick || 1) * (0.3 + 0.7 * this.sk) * (1 - 0.2 * c.wet) / k); vmax = Math.min(vmax, Math.sqrt(vc * vc + 2 * 6 * Math.max(0, j * 2 - 6))); } } vmax = Math.min(vmax, (hot.pow > 1 ? B.madTop : B.top) * hot.top * (0.75 + 0.25 * this.sk)) * (ram !== null && f.ds > 2 ? 1.12 : 1);
     const kn = P[Math.min(tr.n - 1, i + Math.round(v * 0.22))].k, at = (m) => P[Math.min(tr.n - 1, i + Math.round(m / 2))].k;
     if (c.d > 0.3) { const want = clamp(err * 1.5 + kn * 13, -1, 1); inp.steer = want; if (Math.abs(kn) > 0.012) inp.thr = 1; } else inp.steer = clamp(err * 3.2, -1, 1);
     inp.hb = this.hbT > 0; const dv = vmax - v; inp.thr = dv > 0 ? Math.min(1, 0.45 + dv * 0.3) : 0; inp.brk = dv < -1.2 && !inp.hb ? Math.min(0.9, -dv * 0.22) : 0;

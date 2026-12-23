@@ -1,0 +1,10 @@
+// Туннель снаружи и сверху: внутрь насыпи попасть нельзя.
+import { createTrack, moundY } from '../public/js/track.js'; import { Car } from '../public/js/physics.js';
+let fail = 0; const W = 14; for (const id of ['sakura', 'momiji', 'yuki']) { const tr = createTrack(id), P = tr.pts; let n = 0, bad = {}, ex = [], tun = []; for (let i = 0; i < tr.n; i++) if (P[i].tn && !P[i - 1].tn) tun.push(i); 
+  const run = (c, tag, inp) => { n++; for (let k = 0; k < 600; k++) { c.step(1 / 120, inp(c, k)); const p = c.pr.p, l = Math.abs(c.pr.lat); if (p.tn && l > p.hw + 2.6 && l < p.hw + W - 5 && c.y < moundY(p, l, tr.terrainAt(c.x, c.z)) - 1.3) { bad[tag] = (bad[tag] || 0) + 1; if (ex.length < 5) ex.push([tag, c.pr.i, c.pr.lat.toFixed(1), (c.y - p.y).toFixed(1), 't' + c.tumble.toFixed(1), k].join('/')); return; } } };
+  for (const a of tun) { for (let q = -16; q <= 16; q += 1) for (const v of [10, 20, 30]) for (const da of [-0.4, 0, 0.4]) { const c = new Car(tr); c.place(a - 14, q); c.yaw += da; c.vx = Math.sin(c.yaw) * v; c.vz = -Math.cos(c.yaw) * v; run(c, 'спереди' + (Math.abs(q) <= P[a].hw ? '-с дороги' : '-сбоку'), () => ({ steer: 0, thr: 1, brk: 0, hb: false })); }
+    let b = a; while (P[b + 1].tn) b++; for (let i = a + 2; i < b; i += 2) for (const v of [15, 25, 35]) for (const da of [-1.4, -0.7, 0.7, 1.4]) { const c = new Car(tr); c.place(i, 0); c.yaw += da; c.vx = Math.sin(c.yaw) * v; c.vz = -Math.cos(c.yaw) * v; run(c, 'изнутри', (c, k) => ({ steer: Math.sin(k * 0.05), thr: 1, brk: 0, hb: k % 100 < 30 })); }
+    // сверху и сбоку: падает на насыпь с другой дороги
+    for (let i = a + 2; i < b; i += 3) for (const l of [-20, -10, 0, 10, 20]) { const c = new Car(tr), p = P[i]; c.place(i, 0); c.x = p.x + p.rx * l; c.z = p.z + p.rz * l; c.y = p.y + 18; c.vx = -p.rx * Math.sign(l) * 8; c.vz = -p.rz * Math.sign(l) * 8; c.startTumble(); run(c, 'сверху', () => ({ steer: 0, thr: 0, brk: 0, hb: false })); } }
+  if (Object.keys(bad).length) fail = 1; console.log(id, 'туннелей', tun.length, 'проб', n, JSON.stringify(bad), ex.join(' ')); }
+process.exit(fail);
