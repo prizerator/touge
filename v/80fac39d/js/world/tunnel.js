@@ -1,10 +1,9 @@
 // Туннели: бетонный свод с лампами, поверх — насыпь, которая сливается со склоном, на концах — порталы.
 import * as THREE from 'three';
+import { MOUND, moundY } from '../track.js';
 import { Geo, PRIM, M4, sstep } from './util.js';
 const LOOK = { sakura: { hill: '#5f8f47', rock: '#7d7078', glow: '#ff5fae', band: '#d8486a' }, autumn: { hill: '#9a7a3c', rock: '#7a6a60', glow: '#ff9a2e', band: '#d9702b' }, snow: { hill: '#e6eefb', rock: '#77829a', glow: '#4fd0ff', band: '#3f78c0' } };
-export const WIDE = 14, TOP = 8.6;
-// высота насыпи над дорогой: a — вбок от оси
-export function moundY(p, l, ground) { const a = Math.abs(l), k = sstep(p.hw * 0.7, p.hw + WIDE, a), y = (p.y + TOP) * (1 - k) + (ground - 0.6) * k; return a > p.hw + 4 ? Math.max(y, ground - 0.25) : y; }
+export const WIDE = MOUND.wide; export { moundY };
 export function tunnelRuns(track) { const P = track.pts, r = []; for (let i = 0; i < track.n; i++) if (P[i].tn && !P[i - 1]?.tn) { let j = i; while (P[j + 1]?.tn) j++; r.push([i, j]); } return r; }
 export function buildTunnels(ctx, group, track, A, mat) {
   const P = track.pts, L = LOOK[track.biome], H = track.tunnelH, parts = [];

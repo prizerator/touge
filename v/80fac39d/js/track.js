@@ -1,6 +1,10 @@
 // Трасса: чистая математика без three.js — работает и в браузере, и в node-тестах.
 // Курс th: 0 = к -Z, плюс = вправо. Долина всегда в сторону +X, гора — в сторону -X.
+import { dragLayout } from './drag.js';
 export const STEP = 2, CELL = 5;
+// насыпь туннеля: a — вбок от оси; одна форма для картинки и для физики
+export const MOUND = { wide: 14, top: 8.6 };
+export function moundY(p, l, ground) { const a = Math.abs(l), k = smooth(p.hw * 0.7, p.hw + MOUND.wide, a), y = (p.y + MOUND.top) * (1 - k) + (ground - 0.6) * k; return a > p.hw + 4 ? Math.max(y, ground - 0.25) : y; }
 
 // третий признак: 'br' — мост в облаках, 'hx' — спираль на опорах (витки друг над другом)
 const S = (l, b) => ['s', l, 0, b], T = (r, d, b) => ['t', r, d, b];
@@ -26,7 +30,8 @@ export const TRACKS = {
     T(28, -85), S(12), T(24, 165), S(18, 'tn'), T(40, -170, 'tn'), S(18, 'tn'), T(24, 170), S(18), T(23, -165), S(14), T(25, 160), T(27, -180), S(50, 'hx'), T(38, 810, 'hx'), S(45, 'hx'),
     T(28, 90), S(12), T(24, -165), S(52), T(24, 165), S(16, 'tn'), T(36, -165, 'tn'), S(16, 'tn'), T(26, 160), T(34, -110), S(115)] },
   // замкнутые трассы: углы [x, z, радиус] по кругу; точки повторяются laps раз подряд, поэтому всё остальное считает их обычной дорогой
-  ring: { name: 'Hanabi Ring', biome: 'sakura', seed: 71, grade: 0, laps: 3, style: 'circuit', y: 74, hw: 7, path: [[0, 40], [0, -112, 38], [98, -122, 27], [84, -36, 30], [172, -28, 24], [166, 76, 36], [92, 62, 25], [78, 146, 28], [0, 140, 44]] },
+  // драг (25.12, вместо кольца): прямая, туннель, петля, мост в облаках; что где стоит — dragLayout в drag.js
+  drag: { name: 'Dragon Mile', biome: 'sakura', seed: 71, grade: 0.022, hw: 8.6, style: 'drag', segs: [S(800), S(240, 'tn'), S(830), S(420, 'br'), S(1200)] },
   garage: { name: 'Neon Garage', biome: 'sakura', seed: 83, grade: 0, laps: 4, style: 'parking', y: 0, hw: 7, ceil: 5.2, slick: 0.93, angle: 1.14, path: [[0, 26], [0, -54, 21], [46, -54, 21], [46, 26, 22], [92, 26, 22], [92, -54, 21], [142, -54, 23], [142, 74, 23], [84, 74, 28], [54, 100, 28], [0, 100, 23]] },
 };
 
@@ -118,15 +123,29 @@ export function createTrack(id, hard = false) {
     const ex = x - q.x, ez = z - q.z, a2 = ex * q.fx + ez * q.fz, l2 = ex * q.rx + ez * q.rz, u = al * a2 < 0 ? al / (al - a2) : 0, w = 1 - u;
     return { i: bi, p, lat: lat * w + l2 * u, al, dist: Math.sqrt(best), s: p.s * w + q.s * u, roadY: p.y * w + q.y * u, hw: p.hw * w + q.hw * u, rx: p.rx * w + q.rx * u, rz: p.rz * w + q.rz * u, th: p.th + Math.atan2(Math.sin(q.th - p.th), Math.cos(q.th - p.th)) * u };
   }
-  function heightAt(x, z, pr) {
-    pr = pr || project(x, z); const over = Math.max(Math.abs(pr.lat), pr.dist > 12 ? pr.dist : 0) - pr.p.hw;
+  // насыпь над туннелем — твёрдая снаружи: рядом с ним и сверху по ней можно ехать и падать, но не сквозь неё
+  const TB = []; for (let i = 0; i < n; i++) if (P[i].tn) { if (!P[i - 1]?.tn) TB.push({ a: i, x0: 1e9, x1: -1e9, z0: 1e9, z1: -1e9 }); const b = TB[TB.length - 1], p = P[i], m = p.hw + MOUND.wide; b.b = i; b.x0 = Math.min(b.x0, p.x - m); b.x1 = Math.max(b.x1, p.x + m); b.z0 = Math.min(b.z0, p.z - m); b.z1 = Math.max(b.z1, p.z + m); }
+  function mound(x, z) { // высота насыпи в точке, край дороги под ней
+    for (const b of TB) { if (x < b.x0 || x > b.x1 || z < b.z0 || z > b.z1) continue; let best = 1e9, p = null; for (let i = b.a; i <= b.b; i++) { const d = (P[i].x - x) ** 2 + (P[i].z - z) ** 2; if (d < best) { best = d; p = P[i]; } }
+      const dx = x - p.x, dz = z - p.z, l = dx * p.rx + dz * p.rz; if (Math.abs(dx * p.fx + dz * p.fz) > 1.6 || Math.abs(l) > p.hw + MOUND.wide) continue; return { y: moundY(p, l, terrainAt(x, z)), l: Math.abs(l), p }; }
+    return null;
+  }
+  const inTube = (m, y) => m.l < m.p.hw + 2.2 && y < m.p.y + 6.2; // внутри свода
+  // машина снаружи упёрлась в насыпь выше колёс
+  function moundHit(x, z, y, pr) { if (!TB.length || Math.abs(pr.lat) < pr.hw + 1.2) return false; const m = mound(x, z); return !!m && m.l > m.p.hw + 1.2 && !inTube(m, y) && m.y > y + 0.9; }
+  function heightAt(x, z, pr, y) {
+    const h = roadH(x, z, pr); if (!TB.length || y === undefined && !(pr && pr.p.tn)) return h; pr = pr || project(x, z); if (pr.p.tn && Math.abs(pr.lat) < pr.hw + 2.4 && !(y > pr.roadY + 6.2)) return h; if (!pr.p.tn && Math.abs(pr.lat) < pr.hw + 1.2 && Math.abs((y ?? h) - pr.roadY) < 3) return h;
+    const m = mound(x, z); return m && !(y !== undefined && inTube(m, y)) ? Math.max(h, m.y) : h;
+  }
+  function roadH(x, z, pr) {
+    pr = pr || project(x, z); const over = Math.max(Math.abs(pr.lat), pr.dist > 12 ? pr.dist : 0) - pr.hw;
     if (over <= 1.2 || over < 2.4 && /wall|guard/.test(pr.p.side?.[pr.lat > 0 ? 1 : -1])) return pr.roadY;
     const t = smooth(1.2, 4, over); return pr.roadY * (1 - t) + terrainAt(x, z) * t;
   }
-  const heightNear = (x, z, hint) => heightAt(x, z, project(x, z, hint)); // на спирали витки друг над другом: нужен свой
+  const heightNear = (x, z, hint, y) => heightAt(x, z, project(x, z, hint), y); // на спирали витки друг над другом: нужен свой
   // высота земли, как она нарисована (обочина и треугольники рельефа), — чтобы колёса стояли ровно на ней
   function seenAt(x, z, pr) {
-    pr = pr || project(x, z); const over = Math.max(Math.abs(pr.lat), pr.dist > 12 ? pr.dist : 0) - pr.p.hw, y = over < 4.1 ? heightAt(x, z, pr) : -1e9; if (over < 1.3 || over < 2.4 && pr.p.side[pr.lat > 0 ? 1 : -1] !== 'soft' && pr.p.side[pr.lat > 0 ? 1 : -1] !== 'open') return y;
+    pr = pr || project(x, z); const over = Math.max(Math.abs(pr.lat), pr.dist > 12 ? pr.dist : 0) - pr.hw, y = over < 4.1 ? heightAt(x, z, pr) : -1e9; if (over < 1.3 || over < 2.4 && pr.p.side[pr.lat > 0 ? 1 : -1] !== 'soft' && pr.p.side[pr.lat > 0 ? 1 : -1] !== 'open') return y;
     const u = Math.min(nx - 1.001, Math.max(0, (x - x0) / CELL)), v = Math.min(nz - 1.001, Math.max(0, (z - z0) / CELL)), i = u | 0, j = v | 0, fu = u - i, fv = v - j, q = j * nx + i, a = H[q], b = H[q + 1], c = H[q + nx], d = H[q + nx + 1];
     const t = Math.abs(a - d) < Math.abs(b - c) ? (fv > fu ? a + (c - a) * fv + (d - c) * fu : a + (b - a) * fu + (d - b) * fv) : fu + fv < 1 ? a + (b - a) * fu + (c - a) * fv : d + (c - d) * (1 - fu) + (b - d) * (1 - fv);
     return Math.max(y, t); // на обочине видно то, что выше: полотно или рельеф
@@ -139,7 +158,7 @@ export function createTrack(id, hard = false) {
     });
     for (let i = 0; i < n; i++) {
       let t = raw[i]; if (loop || P[i].br || P[i + 1]?.br || P[i - 1]?.br || P[i].tn || P[i + 1]?.tn || P[i - 1]?.tn) { P[i].side[sd] = 'guard'; continue; }
-      if (t === 'drop') { const blk = Math.floor(i / 22), outer = -Math.sign(P[i].k) === sd && Math.abs(P[i].k) > 0.012; t = !loop && hash(blk * 3.1 + sd * 7 + def.seed) < (outer ? 0.16 : 0.34) && i > 60 ? 'open' : 'rail'; }
+      if (t === 'drop') { const blk = Math.floor(i / 22), outer = -Math.sign(P[i].k) === sd && Math.abs(P[i].k) > 0.012; t = !loop && def.style !== 'drag' && hash(blk * 3.1 + sd * 7 + def.seed) < (outer ? 0.16 : 0.34) && i > 60 ? 'open' : 'rail'; }
       P[i].side[sd] = t;
     }
   }
@@ -158,8 +177,9 @@ export function createTrack(id, hard = false) {
   // туннель: камера не выходит сквозь стены и свод, пока сама внутри
   const TH = 6.4, keepTn = TN.some(Boolean) ? (v, hint) => { const q = project(v.x, v.z, hint), a = P[q.i]; if (!a.tn || Math.abs(q.lat) > q.hw + 6) return; const m = q.hw + 0.9, l = Math.min(m, Math.max(-m, q.lat)); if (l !== q.lat) { v.x += q.rx * (l - q.lat); v.z += q.rz * (l - q.lat); } v.y = Math.min(v.y, q.roadY + TH - 1.6 - 1.7 * (l / m) ** 2); } : null;
   // круги: те же точки ещё раз, с продолжением длины; миру отдаём один круг
+  if (def.style === 'drag') works.length = boxes.length = 0;
   let view = null; if (loop) { P.push({ ...P[0], i: n, s: n * STEP }); view = P.slice(); for (let i = n + 1; i < M0 * loop + 70; i++) P.push({ ...P[i % M0], i, s: i * STEP }); n = P.length; }
-  const T = { helix, keepCam: keepCam || keepTn, tunnelH: TH, style: def.style || '', ceil: def.ceil || 0, slick: def.slick || 1, angle: def.angle || 1, box: bx, heightNear, works, boxes, id, name: def.name, biome: def.biome, seed: def.seed, pts: P, n, length: (n - 1) * STEP, startI: 14, finishI: loop ? M0 * loop + 14 : n - 45, laps: loop, lapN: M0, grid, rails, drop, project, heightAt, seenAt, terrainAt }; if (loop) T.view = { ...T, pts: view, n: M0 + 1, length: M0 * STEP, finishI: 110, loop: true }; return T;
+  const T = { helix, keepCam: keepCam || keepTn, tunnelH: TH, style: def.style || '', ceil: def.ceil || 0, slick: def.slick || 1, angle: def.angle || 1, box: bx, heightNear, works, boxes, id, name: def.name, biome: def.biome, seed: def.seed, pts: P, n, length: (n - 1) * STEP, startI: 14, finishI: loop ? M0 * loop + 14 : def.style === 'drag' ? n - 170 : n - 45, laps: loop, lapN: M0, grid, rails, drop, project, moundHit, heightAt, seenAt, terrainAt }; if (loop) T.view = { ...T, pts: view, n: M0 + 1, length: M0 * STEP, finishI: 110, loop: true }; if (def.style === 'drag') T.drag = dragLayout(T, hard); return T;
 }
 
 // замкнутая линия по углам: прямые и дуги, ровный шаг, кривизна и курс — из самих точек
