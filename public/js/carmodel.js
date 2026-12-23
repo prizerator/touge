@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CARS, PAINTS, OPTIONS, DEFAULT_CFG, NEONS, LIGHT_HEX, FLAME_HEX, cleanCfg } from './car/specs.js';
+import { CARS, PAINTS, OPTIONS, DEFAULT_CFG, NEONS, TINTS, LIGHT_HEX, FLAME_HEX, cleanCfg } from './car/specs.js';
 import { buildBody } from './car/body.js';
 import { buildWheel } from './car/wheel.js';
 import { drawAtlas } from './car/atlas.js';
@@ -20,7 +20,7 @@ export function createCar(cfg, opt = {}) {
   const groundAt = typeof opt.groundAt === 'function' ? opt.groundAt : null;
   const group = new THREE.Group(), chassis = new THREE.Group(); group.add(chassis);
   const U = { uPart: { value: ident() }, uDmg: { value: new THREE.Vector4(0, 0, 0, 0) }, uWreck: { value: 0 }, uBias: { value: new THREE.Vector2() }, uTube: { value: 0 }, uDim: { value: new THREE.Vector3(1, 2, 1.3) }, uLamp: { value: new Float32Array(8) }, uBroke: { value: new Float32Array(8) }, uNight: { value: 0 }, uNeon: { value: new THREE.Color(0) },
-    uHead: { value: new THREE.Color(1, 1, 1) }, uFlame: { value: 0 }, uFlameC: { value: new THREE.Color(1, .4, .1) }, uTime: { value: 0 }, uBox: { value: new THREE.Vector2(.9, 2.2) }, uFade: { value: 1 }, uWh: { value: new THREE.Vector3(.7, -1.3, 1.2) } };
+    uHead: { value: new THREE.Color(1, 1, 1) }, uFlame: { value: 0 }, uFlameC: { value: new THREE.Color(1, .4, .1) }, uTime: { value: 0 }, uTint: { value: new THREE.Vector4() }, uCham: { value: 0 }, uBox: { value: new THREE.Vector2(.9, 2.2) }, uFade: { value: 1 }, uWh: { value: new THREE.Vector3(.7, -1.3, 1.2) } };
   const Ud = { ...U, uBias: { value: new THREE.Vector2() }, uPart: { value: ident() }, uDmg: { value: new THREE.Vector4(0, 0, 0, 0) }, uWreck: { value: 0 }, uNeon: { value: new THREE.Color(0) }, uTube: { value: 0 } };
   const canvas = document.createElement('canvas'); canvas.width = canvas.height = opt.texSize || 1024;
   const tex = new THREE.CanvasTexture(canvas); tex.flipY = false; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 8;
@@ -34,17 +34,20 @@ export function createCar(cfg, opt = {}) {
   const mkw = () => { const w = new THREE.InstancedMesh(E, mats.wheel, 4), l = new THREE.InstancedMesh(E, mats.wline, 4); w.castShadow = w.receiveShadow = true; w.frustumCulled = l.frustumCulled = false; l.instanceMatrix = w.instanceMatrix; w.instanceMatrix.setUsage(THREE.DynamicDrawUsage); return [w, l]; };
   const [wheels, wline] = mkw(), [dwheels, dwline] = mkw(); group.add(wheels, wline); for (let i = 0; i < 4; i++) { m1.makeScale(0, 0, 0); dwheels.setMatrixAt(i, m1); }
 
-  let c = null, B = null, time = 0, pop = 0, aF = 0, aR = 0, steer = 0, roll = 0, pitch = 0, night = 0, speed = 0, brakeK = 0, wreck = 0, fl = 0, demo = 0, gap = 0, scrapGeo = null, dirtyGround = true, live = false;
+  let c = null, B = null, time = 0, pop = 0, aF = 0, aR = 0, steer = 0, roll = 0, pitch = 0, night = 0, speed = 0, brakeK = 0, wreck = 0, fl = 0, demo = 0, gap = 0, scrapGeo = null, dirtyGround = true, live = false, CB = null, room = null, roomKey = ''; const tc = new THREE.Color();
   const dmg = { f: 0, r: 0, l: 0, rt: 0 }, eff = { f: 0, r: 0, l: 0, rt: 0 }, bias = U.uBias.value, gone = new Uint8Array(NP), wgone = new Uint8Array(4), vel = new THREE.Vector3(), lastP = new THREE.Vector3(1e9, 0, 0), lastQ = new THREE.Quaternion(), neonBase = new THREE.Color(0);
   const debris = new Debris(groundAt), pivots = Array.from({ length: NP }, () => new THREE.Vector3()), partCache = new Map();
 
+  // подробный салон: включает только гараж, в заезде его нет
+  function fit() { const k = CB ? [c.type, c.cabin, c.lever].join() : ''; if (k === roomKey) return; roomKey = k; if (room) { free(room); room = null; } if (CB) { room = CB.buildCabin(c, B.M, opt.low); chassis.add(room); } }
+  let free = null; function cabin(mod) { CB = mod; if (mod) free = mod.freeCabin; const n = c; c = null; setConfig(n); }
   function setConfig(cfgIn) {
     const n = cleanCfg(cfgIn), key = x => [x.type, x.kit, x.wing].join(), wk = x => [x.wheel, x.rim, x.kit].join();
     const rebuild = !c || key(c) !== key(n), rewheel = !c || wk(c) !== wk(n), repaint = !c || rebuild || ['paint', 'accent', 'livery'].some(k => c[k] !== n[k]); if (c && c.flame !== n.flame) demo = 1.3;
     c = n;
     if (rebuild) {
       debris.clear(); for (const p of partCache.values()) if (p) { p.g.dispose(); p.gl.dispose(); } partCache.clear(); for (const o of [body, line, glass, cone, glow, flame]) if (o.geometry !== E) o.geometry.dispose();
-      B = buildBody(c); const { S, hl, yT } = B.M; body.geometry = B.body.geo; line.geometry = B.body.line; glass.geometry = B.glass.geo; B.glass.line.dispose();
+      B = buildBody(c, !!CB); const { S, hl, yT } = B.M; body.geometry = B.body.geo; line.geometry = B.body.line; glass.geometry = B.glass.geo; B.glass.line.dispose();
       U.uDim.value.set(S.W, hl, S.H); U.uBox.value.set(S.W, hl); U.uWh.value.set(B.trackX, S.zF, S.zR); cone.geometry = coneGeo(B.heads); glow.geometry = glowGeo(B.heads, B.tails); flame.geometry = flameGeo(B.pipes);
       const zh = S.gh.z1 - .03, dz = S.doors[0][0]; pivots[HOOD].set(0, yT(zh), zh); pivots[BF].set(.7, .45, -hl + .5); pivots[BR].set(-.7, .48, hl - .5);
       pivots[ML].set(-S.W + .08, yT(zh) + .02, zh + .3); pivots[MR].set(S.W - .08, yT(zh) + .02, zh + .3); pivots[FL].set(-S.W + .1, .7, dz); pivots[FR].set(S.W - .1, .7, dz); pivots[DL].set(-S.W + .05, .6, dz); pivots[DR].set(S.W - .05, .6, dz);
@@ -53,8 +56,8 @@ export function createCar(cfg, opt = {}) {
     }
     if (rewheel) { if (wheels.geometry !== E) { wheels.geometry.dispose(); wline.geometry.dispose(); } const w = buildWheel(c.wheel, c.rim, c.kit === 'wide' ? .022 : c.kit === 'aero' ? .008 : 0); wheels.geometry = dwheels.geometry = w.geo; wline.geometry = dwline.geometry = w.line; }
     if (repaint) { drawAtlas(canvas, c, B.M); tex.needsUpdate = true; }
-    const nh = NEONS[c.neon]; neonBase.set(nh || '#000000'); neon.visible = !!nh; U.uTube.value = 0; U.uHead.value.set(LIGHT_HEX[c.lights]); U.uFlameC.value.set(FLAME_HEX[c.flame]);
-    glowColor(); plant(); pose(); conform();
+    const nh = NEONS[c.neon]; neonBase.set(nh || '#000000'); neon.visible = !!nh; U.uTube.value = 0; { const [h, a] = TINTS[c.tint]; tc.set(h); U.uTint.value.set(tc.r, tc.g, tc.b, a); U.uCham.value = c.tint === 'cham' ? 1 : 0; } U.uHead.value.set(LIGHT_HEX[c.lights]); U.uFlameC.value.set(FLAME_HEX[c.flame]);
+    glowColor(); plant(); pose(); conform(); fit();
   }
   function glowColor() { const n = U.uNeon.value; if (!neon.visible) { n.setRGB(0, 0, 0); return; } if (c.neonfx === 'rainbow') n.setHSL((time * .16) % 1, 1, .52); else { n.copy(neonBase); if (c.neonfx === 'pulse') n.multiplyScalar(.28 + .72 * (.5 + .5 * Math.sin(time * 3.6)) ** 1.6); } }
 
@@ -157,7 +160,7 @@ export function createCar(cfg, opt = {}) {
   function reset() { for (const k in dmg) dmg[k] = eff[k] = 0; bias.set(0, 0); wreck = 0; gone.fill(0); wgone.fill(0); debris.clear(); U.uDmg.value.set(0, 0, 0, 0); U.uWreck.value = 0; U.uBroke.value.fill(0); pose(); }
   function dispose() { debris.clear(); for (const p of partCache.values()) if (p) { p.g.dispose(); p.gl.dispose(); } if (scrapGeo) scrapGeo.dispose(); group.removeFromParent(); dwheels.removeFromParent(); dwline.removeFromParent(); for (const o of [body, line, glass, cone, glow, flame, wheels, wline]) o.geometry.dispose(); for (const o of [wheels, wline, dwheels, dwline]) o.dispose(); pg.dispose(); tex.dispose(); for (const k in mats) mats[k].dispose(); canvas.width = canvas.height = 1; }
   setConfig(cfg);
-  return { group, setConfig, update, setDamage, reset, dispose };
+  return { group, setConfig, update, setDamage, reset, dispose, cabin, get shape() { return B.M; }, get view() { return room?.userData.view; } };
 }
 const isWheel = p => p.wheel;
 

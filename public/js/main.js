@@ -9,6 +9,7 @@ import { Net, Remote, pack } from './net.js';
 import { ui, touch, COL } from './ui.js';
 import { Thumb } from './assist.js';
 import { createTuner } from './world/tuner.js';
+import { createThumbs } from './thumbs.js';
 import { shared, makeNoiseTex } from './world/util.js';
 import { initAudio, Engine, snd, ambience, menuMusic, raceTrack, calmMusic, _dbg as audioDbg, vol, applyVol } from './audio.js';
 
@@ -85,34 +86,40 @@ let codeIn = '';
 function menuMain() {
   ui.main({ name: prof.name, set, code: codeIn }, { ...ui.volActs, gfx: setGfx, names: () => setNames(), name: (v) => { v = v.trim(); if (v) { prof.name = v; save(); } }, code: (v) => { codeIn = v; }, solo: startSolo, host: () => joinRoom(''), join: () => (codeIn.trim().length === 6 ? joinRoom(codeIn.trim().toUpperCase()) : ui.toast('Type the 6 letter code')), garage: () => garage(menuMain), ...setActs((c) => { applySet(c); menuMain(); }) });
 }
-const LIM = [{ id: 'stock', name: 'Factory', hint: 'every car has its own' }, { id: 'street', name: 'Street', hint: 'steady pops' }, { id: 'antilag', name: 'Anti-lag', hint: 'random loud bangs' }, { id: 'crackle', name: 'Crackle', hint: 'soft, lazy pops' }, { id: 'rally', name: 'Rally', hint: 'slow, huge hops' }, { id: 'rotary', name: 'Rotary', hint: 'sharp uneven brap' }, { id: 'v8', name: 'Big V8', hint: 'deep and heavy' }];
-const VOICES = [{ id: 'mix', name: 'Mixed', hint: 'all of them' }, { id: 'sam', name: 'Samurai', hint: 'deep warrior' }, { id: 'ryu', name: 'Ryu', hint: 'street racer' }, { id: 'kano', name: 'Kano', hint: 'cute anime girl' }];
+const LIM = [{ id: 'stock', name: 'Factory', hint: 'its own for every car', pic: 'pop:?' }, { id: 'street', name: 'Even', hint: 'pop, pop, pop', pic: 'pop:55555555' }, { id: 'antilag', name: 'Bangs', hint: 'loud and random', pic: 'pop:93070948' }, { id: 'crackle', name: 'Crackle', hint: 'quiet, like a campfire', pic: 'pop:23123213' }, { id: 'rally', name: 'Jumper', hint: 'rare, the car hops', pic: 'pop:90009000' }, { id: 'rotary', name: 'Sewing machine', hint: 'thin and fast', pic: 'pop:4647464746474647' }, { id: 'v8', name: 'Thunder', hint: 'deep and heavy', pic: 'pop:808080' }];
+const VOICES = [{ id: 'mix', name: 'All three', hint: 'a new voice each time', pic: 'kan:皆' }, { id: 'sam', name: 'Samurai', hint: 'old warrior, deep', pic: 'kan:侍' }, { id: 'ryu', name: 'Ryu', hint: 'young street racer', pic: 'kan:竜' }, { id: 'kano', name: 'Kano', hint: 'cute anime girl', pic: 'kan:花' }];
+// подсказки — простыми словами, рядом полоски: чего становится больше
 const SETUP = [
-  { key: 'limiter', label: 'Rev limiter', tip: 'Hold Shift while driving: flames, bangs, extra drift points', values: LIM },
-  { key: 'voice', label: 'Battle cry', tip: 'Who shouts when you use a bonus', values: VOICES },
-  { key: 'handling', label: 'Handling', tip: 'How fast the car swings into a slide', values: [{ id: 'normal', name: 'Balanced', hint: 'easy to read' }, { id: 'calm', name: 'Calm', hint: 'slow, smooth slides' }, { id: 'wild', name: 'Wild', hint: 'snaps into angle' }] },
-  { key: 'tyres', label: 'Tyres', tip: 'Speed or angle', values: [{ id: 'street', name: 'Street', hint: 'bit of both' }, { id: 'grip', name: 'Grip', hint: 'faster, less angle' }, { id: 'slide', name: 'Slide', hint: 'big angle, less grip' }] },
-  { key: 'hbrake', label: 'Handbrake', tip: 'How hard Space slows you down', values: [{ id: 'normal', name: 'Normal', hint: 'steady bite' }, { id: 'soft', name: 'Soft', hint: 'keeps speed' }, { id: 'hard', name: 'Hard', hint: 'slows you fast' }] },
-  { key: 'gearbox', label: 'Gearbox', tip: 'Fast start or high top speed', values: [{ id: 'mid', name: 'Middle', hint: 'all round' }, { id: 'torque', name: 'Short', hint: 'quick launch' }, { id: 'top', name: 'Long', hint: 'higher top speed' }] }];
-let gBang = 0, tab = 'cars'; const orb = { yaw: 2.5, pitch: 0.2, dist: 6.6, vy: 0, auto: true, drag: false };
+  { key: 'handling', label: 'Steering', tip: 'How quickly the car turns sideways', values: [{ id: 'calm', name: 'Lazy', hint: 'good for the first drives', pic: 'bar:Turns 1,Easy 3' }, { id: 'normal', name: 'Normal', hint: 'good for everyone', pic: 'bar:Turns 2,Easy 2' }, { id: 'wild', name: 'Sharp', hint: 'for brave drivers', pic: 'bar:Turns 3,Easy 1' }] },
+  { key: 'tyres', label: 'Tyres', tip: 'Go faster or slide more', values: [{ id: 'grip', name: 'Sticky', hint: 'fast, slides less', pic: 'bar:Speed 3,Slide 1' }, { id: 'street', name: 'Normal', hint: 'a bit of both', pic: 'bar:Speed 2,Slide 2' }, { id: 'slide', name: 'Slippery', hint: 'big slides, slower', pic: 'bar:Speed 1,Slide 3' }] },
+  { key: 'hbrake', label: 'Handbrake power', tip: 'How much speed you lose when you press Space', values: [{ id: 'soft', name: 'Soft', hint: 'you keep your speed', pic: 'bar:Braking 1' }, { id: 'normal', name: 'Normal', hint: 'in the middle', pic: 'bar:Braking 2' }, { id: 'hard', name: 'Strong', hint: 'you slow down a lot', pic: 'bar:Braking 3' }] },
+  { key: 'gearbox', label: 'Gears', tip: 'Quick start or high top speed', values: [{ id: 'torque', name: 'Quick start', hint: 'for roads with many turns', pic: 'bar:Start 3,Top speed 1' }, { id: 'mid', name: 'Normal', hint: 'for any road', pic: 'bar:Start 2,Top speed 2' }, { id: 'top', name: 'Top speed', hint: 'for long straights', pic: 'bar:Start 1,Top speed 3' }] },
+  { key: 'limiter', label: 'Exhaust bangs', tip: 'Hold Shift while driving: fire, bangs and extra drift points. Tap to listen', values: LIM },
+  { key: 'voice', label: 'Battle cry', tip: 'Who shouts when you use a bonus. Tap to listen', values: VOICES }];
+let gBang = 0, tab = 'cars'; const orb = { yaw: 2.5, pitch: 0.2, dist: 6.6, vy: 0, auto: true, drag: false, spot: 'out', k: 0, iy: 0, ip: 0.3, id: 0.75, lk: 0 };
 // мастерская строится один раз, при первом входе
 let tuner = null; function shop() { tuner ||= createTuner(shared('noise' + (quality === 'low'), () => makeNoiseTex(quality === 'low' ? 256 : 512)), quality === 'low', touch.on); return tuner; }
 // камера сама поворачивается к той детали, которую меняешь
 let demoN = 0;
 function demo(id) { const L = { street: [7, 110], antilag: [7, 190], crackle: [6, 200], rally: [5, 250], rotary: [9, 125], v8: [7, 143] }, x = limiterOf({ limiter: id, type: cfg.type }), n = ++demoN; for (let i = 0, t = 0; i < L[x][0]; i++, t += L[x][1] * (1 + (Math.random() - 0.5) * LIMITERS[x][1])) setTimeout(() => { if (state !== 'garage' || n !== demoN) return; snd.bang(x, 1, Math.random()); gBang = performance.now(); me.car.hopV += 0.7; }, t); }
-function garage(back) { swap(() => { if (state !== 'menu') return; shop().enter(me.model); post?.setMood('night', 'clear'); garage2(back); }); }
-function outGarage() { tuner?.leave(); if (me) scene.add(me.model.group); post?.setMood(cur.time, cur.weather); }
+// подробный салон и картинки меню грузятся только для гаража
+let CBN = null, thumbs = null;
+function garage(back) { import('./car/cabin.js').then((m) => { CBN = m; }).catch(() => {}).then(() => swap(() => { if (state !== 'menu') return; shop().enter(me.model); if (CBN) { me.model.cabin(CBN); thumbs ||= createThumbs(renderer, createCar, CBN); } orb.spot = 'out'; orb.k = 0; if (tab === 'cabin') look3('in'); post?.setMood('night', 'clear'); garage2(back); })); }
+// откуда смотрим: снаружи, из салона, на ручник
+function look3(s) { if (!me.model.view) s = 'out'; if (s === orb.spot) return; orb.spot = s; orb.vy = 0; orb.turn = s === 'in'; if (s === 'in') Object.assign(orb, { iy: 0.05, ip: 0.46, id: 0.72 }); if (s === 'lever') Object.assign(orb, { iy: 0.22, ip: 0.3, id: 0.46 }); }
+function zoom3(f) { if (orb.spot === 'out') orb.dist = clamp(orb.dist * f, 3.4, 8.6); else orb.id = clamp(orb.id * f, orb.spot === 'lever' ? 0.24 : 0.3, 1.5); }
+function outGarage() { me?.model.cabin(null); cam.near = 0.25; cam.far = 12000; cam.updateProjectionMatrix(); tuner?.leave(); if (me) scene.add(me.model.group); post?.setMood(cur.time, cur.weather); }
 function garage2(back) {
-  state = 'garage'; orb.auto = !orb.held; orb.vy = 0; const draw = () => ui.garage({ cfg, tab, setup: SETUP, cars: CARS, car: spec(cfg), paints: PAINTS, options: OPTIONS }, { tab: (v) => { tab = v; draw(); }, pick: (v) => { cfg.type = v; re(); if ((cfg.limiter || 'stock') === 'stock') demo('stock'); }, opt: (v) => { const [k, x] = v.split(':'); cfg[k] = x; if (k === 'limiter') demo(x); if (k === 'voice') shout(me, 'nitro', 1); re(); }, back: () => { net.send({ t: 'me', name: prof.name, cfg }); swap(() => { if (state !== 'garage') return; state = 'menu'; outGarage(); back(); }); } }), re = () => { save(); me.model.setConfig(cfg); draw(); }; draw();
+  state = 'garage'; orb.auto = !orb.held; orb.vy = 0; const draw = () => { ui.garage({ cfg, tab, setup: SETUP, cars: CARS, car: spec(cfg), paints: PAINTS, options: OPTIONS, spot: orb.spot, inside: !!me.model.view }, { tab: (v) => { tab = v; look3(v === 'cabin' ? 'in' : 'out'); draw(); }, spot: (v) => { look3(v); draw(); }, zoom: (v) => zoom3(+v), pick: (v) => { cfg.type = v; re(); if ((cfg.limiter || 'stock') === 'stock') demo('stock'); }, opt: (v) => { const [k, x] = v.split(':'); cfg[k] = x; if (k === 'limiter') demo(x); if (k === 'voice') shout(me, 'nitro', 1); if (k === 'lever') look3('lever'); else if (k === 'cabin') look3('in'); else if (orb.spot !== 'out') look3('out'); re(); }, back: () => { net.send({ t: 'me', name: prof.name, cfg }); swap(() => { if (state !== 'garage') return; state = 'menu'; outGarage(); back(); }); } }); thumbs?.fill(document.getElementById('menu'), cfg); }, re = () => { save(); me.model.setConfig(cfg); draw(); }; draw();
 }
 // два пальца в гараже — ближе и дальше
 const pts = new Map(); let pinch = 0; addEventListener('pointerdown', (e) => { if (state === 'garage' && !e.target.closest('.card')) pts.set(e.pointerId, [e.clientX, e.clientY]); });
-addEventListener('pointermove', (e) => { if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, [e.clientX, e.clientY]); if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) orb.dist = clamp(orb.dist * pinch / d, 4.4, 10); pinch = d; orb.drag = false; } });
+addEventListener('pointermove', (e) => { if (!pts.has(e.pointerId)) return; pts.set(e.pointerId, [e.clientX, e.clientY]); if (pts.size === 2) { const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) zoom3(pinch / d); pinch = d; orb.drag = false; } });
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, (e) => { pts.delete(e.pointerId); pinch = 0; });
 addEventListener('pointerdown', (e) => { if (state === 'garage' && !e.target.closest('button,.card,input')) { orb.drag = orb.held = true; orb.auto = false; orb.vy = 0; } });
-addEventListener('pointermove', (e) => { if (!orb.drag) return; orb.vy = -e.movementX * 0.0075; orb.yaw += orb.vy; orb.pitch = clamp(orb.pitch + e.movementY * 0.005, 0.03, 1.1); });
+addEventListener('pointermove', (e) => { if (!orb.drag) return; orb.vy = -e.movementX * 0.0075; if (orb.spot === 'out') { orb.yaw += orb.vy; orb.pitch = clamp(orb.pitch + e.movementY * 0.005, 0.03, 1.1); } else { orb.turn = false; orb.iy += orb.vy; orb.ip = clamp(orb.ip + e.movementY * 0.005, -0.5, 1.2); } });
 for (const t of ['pointerup', 'pointercancel']) addEventListener(t, () => { orb.drag = false; });
-addEventListener('wheel', (e) => { if (state === 'garage' && !e.target.closest('.card')) orb.dist = clamp(orb.dist * (1 + Math.sign(e.deltaY) * 0.08), 4.4, 10); }, { passive: true });
+addEventListener('wheel', (e) => { if (state === 'garage' && !e.target.closest('.card')) zoom3(1 + Math.sign(e.deltaY) * 0.09); }, { passive: true });
 // --- сеть
 async function joinRoom(code, old) {
   wk = ''; ui.toast(code ? 'Connecting…' : 'Opening a room…', 15000);
@@ -291,13 +298,27 @@ addEventListener('contextmenu', (e) => { if (state === 'race') e.preventDefault(
 function lookAngle(dt) { if (!look.drag && (look.t += dt) > 0.5) { const k = 1 - Math.exp(-dt * 6); look.yaw = angd(0, look.yaw) * (1 - k); look.pitch *= 1 - k; } return (K.KeyB || G.back ? Math.PI : 0) + look.yaw; }
 // --- камера
 const camT = { init: false, x: 0, y: 0, z: 0, yaw: 0, fov: 65, look: new THREE.Vector3() }, V = new THREE.Vector3();
-const GO = { x: 0, y: 0, z: 0 };
+const GO = { x: 0, y: 0, z: 0 }, aim = new THREE.Vector3(), inP = new THREE.Vector3(), inA = new THREE.Vector3(), tP = new THREE.Vector3(), tA = new THREE.Vector3();
+// камера в салоне: крутится вокруг точки внутри и не выходит сквозь стенки
+function inside(dt) {
+  const v = me.model.view, on = v && orb.spot !== 'out'; orb.k = clamp(orb.k + (on ? 1 : -1) * dt / 0.9, 0, 1); cam.near = orb.k > 0 ? 0.02 : 0.25; cam.far = orb.k > 0 ? 120 : 12000; if (!v || !orb.k) { orb.k = 0; return; }
+  if (on) {
+    if (orb.turn && orb.k === 1) orb.iy += dt * 0.16; // пока не тронули — салон сам медленно поворачивается
+    const lev = orb.spot === 'lever', [bx, y0, y1, z0, z1] = v.box, C = Math.cos(orb.ip); if (lev) tA.set(...v.lever); else tA.set(0, v.at[1] - 0.02, v.lever[2] - 0.12);
+    tP.set(tA.x + Math.sin(orb.iy) * C * orb.id, tA.y + Math.sin(orb.ip) * orb.id, tA.z + Math.cos(orb.iy) * C * orb.id); tP.x = clamp(tP.x, -bx, bx); tP.y = clamp(tP.y, lev ? 0.55 : y0, y1); tP.z = clamp(tP.z, z0, z1);
+    // спинки сидений: облетаем спереди или сзади
+    const zs = v.lever[2]; if (Math.abs(tP.x) > 0.17 && tP.z > zs + 0.02 && tP.z < zs + 0.5) tP.z = tP.z < zs + 0.26 || z1 < zs + 0.5 ? zs + 0.02 : zs + 0.5;
+    if (!lev && Math.hypot(tP.x - tA.x, tP.z - tA.z) < 0.5) { tA.x += (tA.x - tP.x) * 0.6; tA.z += (tA.z - tP.z) * 0.6; }
+    const s = orb.k < 0.05 ? 1 : 1 - Math.exp(-dt * 9); inP.lerp(tP, s); inA.lerp(tA, s);
+  }
+  const k = orb.k * orb.k * (3 - 2 * orb.k); cam.position.lerp(inP, k); aim.lerp(inA, k); cam.fov += ((orb.spot === 'lever' ? 52 : 78) - cam.fov) * k;
+}
 function camera(dt, o, t) {
   if (state !== 'race') {
     const gar = state === 'garage', side = gar && innerHeight <= 600 && innerWidth > innerHeight, wide = innerWidth > 820 || side; cam.fov = 46;
-    if (gar) { o = GO; if (orb.auto) orb.yaw += dt * 0.25; else if (!orb.drag) { orb.yaw += orb.vy; orb.vy *= 1 - Math.min(1, dt * 4); } const far = orb.dist * (innerWidth < innerHeight ? 1.75 : 1), R = far * Math.cos(orb.pitch); cam.position.set(o.x + Math.sin(orb.yaw) * R, o.y + 0.65 + Math.sin(orb.pitch) * far, o.z + Math.cos(orb.yaw) * R); tuner.keep(cam.position); }
+    if (gar) { o = GO; if (orb.auto) { if (orb.spot === 'out') orb.yaw += dt * 0.25; } else if (!orb.drag) { if (orb.spot === 'out') orb.yaw += orb.vy; else orb.iy += orb.vy; orb.vy *= 1 - Math.min(1, dt * 4); } if (innerWidth < innerHeight) cam.fov = 62; const tall = innerWidth < innerHeight, far = Math.min(8.6, orb.dist * (tall ? 1.24 : 1)), R = far * Math.cos(orb.pitch); cam.position.set(o.x + Math.sin(orb.yaw) * R, o.y + 0.65 + Math.sin(orb.pitch) * far, o.z + Math.cos(orb.yaw) * R); tuner.keep(cam.position); aim.set(o.x, o.y + 0.75, o.z); inside(dt); }
     else { const a = Math.sin(t * 0.12) * 0.22 + spot.cam - track.pts[spot.i].th; cam.position.set(o.x + Math.sin(a) * 8.2, o.y + 1.9, o.z + Math.cos(a) * 8.2); }
-    if (!gar) track.keepCam?.(cam.position, spot.i); cam.lookAt(o.x, o.y + 0.75, o.z); if (wide) cam.setViewOffset(innerWidth, innerHeight, innerWidth * (side ? 0.23 : gar ? 0.215 : 0.02), 0, innerWidth, innerHeight); else cam.setViewOffset(innerWidth, innerHeight, 0, innerHeight * 0.18, innerWidth, innerHeight); cam.updateProjectionMatrix(); return;
+    if (!gar) track.keepCam?.(cam.position, spot.i); if (gar) cam.lookAt(aim); else cam.lookAt(o.x, o.y + 0.75, o.z); if (wide) cam.setViewOffset(innerWidth, innerHeight, innerWidth * (side ? 0.23 : gar ? 0.215 : 0.02), 0, innerWidth, innerHeight); else cam.setViewOffset(innerWidth, innerHeight, 0, innerHeight * 0.18, innerWidth, innerHeight); cam.updateProjectionMatrix(); return;
   }
   if (cam.view?.enabled) cam.clearViewOffset(); const v = Math.hypot(o.vx, o.vz), C = camT;
   if (!C.init) { C.init = true; C.yaw = o.yaw; C.x = o.x; C.y = o.y; C.z = o.z; C.fov = 65; C.dist = 6; }
@@ -377,7 +398,7 @@ function frame(now) {
   }
   if (state === 'race') hints(dt); else ui.hint('');
   const L = world.lampAt && nk > 0.2 ? world.lampAt(o.x, o.z) * nk : 0; lamp.intensity = L * 14; if (L) lamp.position.set(o.x, o.y + 3.6, o.z);
-  const view = state === 'garage' ? tuner.scene : scene; if (post) post.render(view, cam, dt); else renderer.render(view, cam); last0 = 1;
+  if (state === 'garage') thumbs?.step(); const view = state === 'garage' ? tuner.scene : scene; if (post) post.render(view, cam, dt); else renderer.render(view, cam); last0 = 1;
   if (snapReq) { const f = snapReq; snapReq = null; ui.freeze(renderer.domElement); wipeIn = 3; requestAnimationFrame(() => setTimeout(() => { f(); last = performance.now(); }, 0)); } else if (wipeIn > 0 && --wipeIn === 0) ui.wipe();
   // если медленно — снижаем чёткость, а не плавность
   if (raw < 0.2) fps += (1 / Math.max(raw, 0.001) - fps) * 0.03; if (now > 5000) tune(raw);

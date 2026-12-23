@@ -92,21 +92,21 @@ export function glassMat(U) {
   const m = new THREE.MeshBasicMaterial({ color: '#ffffff', transparent: true, depthWrite: false });
   m.defines = { USE_UV: '' };
   m.onBeforeCompile = sh => {
-    vertDeform(sh, U);
+    vertDeform(sh, U); sh.uniforms.uTint = U.uTint; sh.uniforms.uCham = U.uCham;
     sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\n' + PARS + 'varying vec3 vWN; varying vec3 vWP; varying vec2 vE;')
       .replace('#include <begin_vertex>', `vec3 transformed=position; vec3 cn=normal; vP=position; vWd=cdW(position); vInf=aInfo.yzw; cDefN(transformed,cn); vE=uv;
         vWN=normalize(mat3(modelMatrix)*cn); vWP=(modelMatrix*vec4(transformed,1.)).xyz;`);
     sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
-      varying vec3 vP; varying vec4 vWd; varying vec3 vInf; varying vec3 vWN; varying vec3 vWP; varying vec2 vE; uniform vec4 uDmg; uniform float uWreck; uniform float uNight;
+      varying vec3 vP; varying vec4 vWd; varying vec3 vInf; varying vec3 vWN; varying vec3 vWP; varying vec2 vE; uniform vec4 uTint; uniform float uCham; uniform vec4 uDmg; uniform float uWreck; uniform float uNight;
       vec2 gh2(vec2 p){ return fract(sin(vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3))))*43758.5453); }
       vec2 vor(vec2 x){ vec2 n=floor(x),f=fract(x),mr; float md=8.; vec2 mg; for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){ vec2 g=vec2(i,j),r=g+gh2(n+g)-f; float d=dot(r,r); if(d<md){md=d;mr=r;mg=g;} }
         float id=gh2(n+mg).x; md=8.; for(int j=-2;j<=2;j++)for(int i=-2;i<=2;i++){ vec2 g=mg+vec2(i,j),r=g+gh2(n+g)-f; if(dot(mr-r,mr-r)>1e-5) md=min(md,dot(.5*(mr+r),normalize(r-mr))); } return vec2(md,id); }`)
       .replace('#include <color_fragment>', `
       { vec3 V=normalize(cameraPosition-vWP), n=normalize(vWN), r=reflect(-V,n); float day=1.-uNight*.8;
-        vec3 c=mix(vec3(.10,.13,.20),vec3(.045,.05,.10),uNight); float a=.52; float fr=pow(1.-clamp(dot(V,n),0.,1.),2.);
+        float nv=clamp(dot(V,n),0.,1.); vec3 tc=mix(uTint.rgb,.5+.5*cos(6.283*(nv*1.15+n.x*.25+vP.y*.35+vec3(.62,.95,.28))),uCham); vec3 c=tc*(1.-.45*uNight); float a=uTint.a; float fr=pow(1.-nv,2.);
         vec3 lo=mix(vec3(.42,.58,.72),vec3(.10,.12,.24),uNight), hi=mix(vec3(.72,.90,1.),vec3(.16,.22,.44),uNight);
-        float g=smoothstep(-.1,.75,r.y); vec3 rf=mix(lo,hi,g); float k=.16+.42*fr+.22*step(.42,r.y); c=mix(c,rf,k); a=mix(a,.8,k);
-        float d=vP.x*.9+vP.y*1.1-vP.z*.75+dot(r,vec3(.5,0.,.35)); float s=fract(d*.8); float st=step(.30,s)*step(s,.44)+step(.49,s)*step(s,.525); c=mix(c,mix(vec3(.95,.99,1.),vec3(.35,.42,.7),uNight),st*.5); a=mix(a,.85,st*.5);
+        float g=smoothstep(-.1,.75,r.y); vec3 rf=mix(lo,hi,g); float k=(.16+.42*fr+.22*step(.42,r.y))*mix(.45,1.,smoothstep(.1,.45,uTint.a)); c=mix(c,mix(rf,rf*(.35+tc),.6*step(.2,uTint.a)),k); a=mix(a,max(.8,a),k);
+        float d=vP.x*.9+vP.y*1.1-vP.z*.75+dot(r,vec3(.5,0.,.35)); float s=fract(d*.8); float st=step(.30,s)*step(s,.44)+step(.49,s)*step(s,.525); c=mix(c,mix(vec3(.95,.99,1.),vec3(.35,.42,.7),uNight),st*.5); a=mix(a,.85,st*mix(.3,.5,smoothstep(.1,.45,uTint.a)));
         int id=int(vInf.x+.5); float dm=max(id==1?uDmg.x:id==2?uDmg.y:id==3?uDmg.z:uDmg.w,smoothstep(.12,.42,uWreck+float(id)*.03)); if(dm>.985) discard; float cr=smoothstep(.25,.95,dm);
         if(cr>0.){ vec2 q=id<3?vec2(vP.x,vP.y*1.6+vP.z*.3):vec2(vP.z,vP.y*1.2); vec2 o=q-(id<3?vec2(.22,id==1?1.35:1.6):vec2(-.05,1.2)); float L=length(o);
           vec2 v=vor(vec2(atan(o.y,o.x)*2.6,log(L+.04)*2.8)); vec2 v2=vor(q*11.); float w=fwidth(L)*3.; float near=smoothstep(cr*1.15,cr*.75,L);
