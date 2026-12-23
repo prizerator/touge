@@ -1,0 +1,102 @@
+// Подземная парковка в духе ночных заездов Токио: соты света и их отражение в мокром полу, неоновые арки над трассой, граффити, вывески, прокачанные тачки у края.
+// Возвращает то же, что createWorld.
+import * as THREE from 'three';
+import { Ctx, Geo, PRIM, M4, rng, frame, roadIndex, shared, OUT, PHONE } from './util.js';
+import { sweep } from './dream.js';
+import { edgeWalls, chunked } from './circuit.js';
+import { signAtlas, RECT, AT, AH } from './props.js';
+import { canvas, mural, neon, S as NS, CREW } from './tuner.js';
+import { createCar } from '../carmodel.js';
+
+// a, b — цвета ламп; hz — дымка вдали; s — свет сверху; h — рассеянный; w — что видно в окнах под потолком
+const MOOD = {
+  day: { a: '#4fe3ff', b: '#6dff9e', hz: '#0c2430', s: 1.5, h: 0.95, w: '#7fd8ff' },
+  sunset: { a: '#ff8a3a', b: '#ff3f8f', hz: '#2a0f28', s: 1.5, h: 0.9, w: '#ff8a4a' },
+  dawn: { a: '#b98aff', b: '#ff9ac0', hz: '#1e1538', s: 1.5, h: 0.95, w: '#ffb0a8' },
+  night: { a: '#ff2f9e', b: '#2fc8ff', hz: '#120a2c', s: 1.4, h: 0.85, w: '#4a3aa8' },
+};
+const CELL = 8, ZONE = 'float zone(vec2 p){return smoothstep(-.25,.25,sin(p.x*.047+1.)+sin(p.y*.061));}float hexd(vec2 q){q=abs(q);return max(q.x*.866+q.y*.5,q.y)-1.55;}';
+
+export function createParking(scene, renderer, track, opt = {}) {
+  const low = opt.quality === 'low', ctx = new Ctx(low), U = ctx.U, group = new THREE.Group(), road = roadIndex(track), R = rng(83), P = track.pts, N = track.n - 1, y0 = P[0].y, H = track.ceil; group.name = 'world';
+  const oldFog = scene.fog, oldBg = scene.background; renderer.shadowMap.enabled = true; scene.fog = new THREE.Fog('#ffffff', 20, 300); scene.background = new THREE.Color();
+  const sn = (v, f) => f(v / CELL) * CELL, X0 = sn(track.box[0] - 24, Math.floor), X1 = sn(track.box[1] + 24, Math.ceil), Z0 = sn(track.box[2] - 24, Math.floor), Z1 = sn(track.box[3] + 24, Math.ceil), W = X1 - X0, D = Z1 - Z0, cx = (X0 + X1) / 2, cz = (Z0 + Z1) / 2;
+  const off = (x, z) => { const r = road(x, z, 48); return r.p ? r.d - r.p.hw : 40; };
+  const uA = { value: new THREE.Color() }, uB = { value: new THREE.Color() }, uWin = { value: new THREE.Color() }, tint = { uA, uB };
+  const tubes = []; for (let x = X0 + CELL / 2; x < X1; x += CELL) for (let z = Z0 + CELL / 2; z < Z1; z += CELL) { tubes.push([x, z]); ctx.field.add(x, y0 + H - 0.6, z, 0.34, H - 0.6); }
+
+  const mat = ctx.toon('pkprop', { vertexColors: true, map: shared('signs' + track.id, () => signAtlas(track)), alphaTest: 0.5, side: THREE.DoubleSide }, { vPars: 'attribute float aEmit;varying float vEm;', vEnd: 'vEm=aEmit;', fPars: 'varying float vEm;', color: 'gEmit=vEm;diffuseColor.rgb*=.84+.32*texture2D(uNoise,vec2(vWP.x+vWP.z,vWP.y*1.4)/3.3).r;', out: 'outgoingLight+=diffuseColor.rgb*gEmit*(.1+uNightK*1.05);' });
+  const add = (g, m, o = 3) => { const q = new THREE.Mesh(g, m); q.renderOrder = o; q.matrixAutoUpdate = false; group.add(q); return q; };
+
+  // пол: стёртый бетон, разметка мест, отражение ламп
+  { const s = low ? 4 : 2, g = new THREE.PlaneGeometry(W, D, W / s, D / s).rotateX(-Math.PI / 2).translate(cx, y0 - 0.015, cz), q = g.attributes.position, L = new Float32Array(q.count), F = new Float32Array(q.count); for (let k = 0; k < q.count; k++) { L[k] = ctx.field.ground(q.getX(k), q.getZ(k)) * 0.55; F[k] = off(q.getX(k), q.getZ(k)); } g.setAttribute('aLm', new THREE.BufferAttribute(L, 1)); g.setAttribute('aD', new THREE.BufferAttribute(F, 1));
+    const m = ctx.toon('pkfloor', {}, { uniforms: tint, vPars: 'attribute float aD;varying float vD;', vEnd: 'vD=aD;', fPars: 'varying float vD;uniform vec3 uA,uB;' + ZONE,
+      color: `vec4 a=texture2D(uNoise,vWP.xz/27.),b=texture2D(uNoise,vWP.xz/3.7);float on=smoothstep(1.2,-.6,vD);vec3 c=mix(vec3(.045,.043,.065),vec3(.085,.08,.115),smoothstep(.3,.7,a.r*.6+b.r*.4));c=mix(c,c*vec3(.55,.55,.68),on);c*=.93+.14*texture2D(uNoise,vWP.xz/.8).b;c*=1.-.4*smoothstep(.80,.93,texture2D(uNoise,vWP.zx/vec2(13.,19.)).a);
+vec2 u=vec2(abs(fract(vWP.x/2.6667)-.5)*2.6667,abs(fract(vWP.z/16.)-.5)*16.);float slot=step(1.27,u.x)*step(2.6,u.y)*step(u.y,7.7)*smoothstep(3.2,3.6,vD)*step(.36,b.r);c=mix(c,vec3(.88,.86,.78),slot*.8);diffuseColor.rgb=c;`,
+      out: `{vec3 v=normalize(vWP-uCam);float ry=max(.02,-v.y);vec2 h=vWP.xz+v.xz*(${(H - 0.45).toFixed(2)}/ry);vec2 q=abs(fract(h/8.)-.5)*8.;float wt=smoothstep(.40,.62,texture2D(uNoise,vWP.xz/11.).r*.7+texture2D(uNoise,vWP.xz/3.1).r*.3);float bl=mix(.42,.07,wt)+.022*length(h-vWP.xz)+.12*texture2D(uNoise,vWP.xz/5.).r;float t=smoothstep(.07+bl,.05,abs(hexd(q)))*(.16/(.16+bl*.45));float fr=.22+.78*pow(1.-ry,3.);vec3 zc=mix(uA,uB,zone(h));outgoingLight+=mix(zc,vec3(1.),.30*wt)*t*fr*(.35+1.0*wt)*exp(-length(h-uCam.xz)*.010)*1.5;
+ vec3 ed=mix(uA,uB,.5+.5*sin(vWP.x*.11+vWP.z*.09-uTime*2.2));outgoingLight+=ed*(exp(-abs(vD-1.5)*1.25)*.62+exp(-max(0.,abs(vD)-.0)*.16)*.05)*(.55+.6*wt);outgoingLight+=mix(uA,uB,zone(vWP.xz))*.05*wt;}` });
+    add(g, m, 4).receiveShadow = true; }
+  // потолок и балки
+  { const g = new THREE.PlaneGeometry(W, D, W / 4, D / 4).rotateX(Math.PI / 2).translate(cx, y0 + H, cz), q = g.attributes.position, L = new Float32Array(q.count).fill(0.16); g.setAttribute('aLm', new THREE.BufferAttribute(L, 1)); add(g, ctx.toon('pkceil', { side: THREE.DoubleSide }, { uniforms: tint, fPars: 'uniform vec3 uA,uB;' + ZONE, color: 'float a=texture2D(uNoise,vWP.xz/9.).r;vec2 q=(fract(vWP.xz/8.)-.5)*8.;float gl=exp(-abs(hexd(q))*1.5);diffuseColor.rgb=vec3(.10,.09,.15)*(.8+.4*a)+mix(uA,uB,zone(vWP.xz))*gl*.55;' })); }
+  { const G = new Geo(); for (let z = Z0; z <= Z1; z += CELL) G.add(PRIM.box, M4(cx, y0 + H - 0.2, z, W, 0.4, 0.5), '#565a6a'); const pc = ['#c8452f', '#8a93a6', '#3c8a78']; for (let x = X0 + 1.6, k = 0; x < X1; x += CELL * 2, k++) { G.add(PRIM.box, M4(x, y0 + H - 0.5, cz, 0.16, 0.16, D), pc[k % 3]); if (k % 2) G.add(PRIM.box, M4(x + 0.7, y0 + H - 0.42, cz, 0.7, 0.36, D), '#9aa2b2'); }
+    // стены: цветная полоса, окна-щели под потолком
+    for (const [x, z, w, d] of [[cx, Z0, W, 0.4], [cx, Z1, W, 0.4], [X0, cz, 0.4, D], [X1, cz, 0.4, D]]) { G.add(PRIM.box, M4(x, y0 + H / 2, z, w, H, d), '#4a4562'); G.add(PRIM.box, M4(x, y0 + 0.65, z, w + 0.06, 1.3, d + 0.06), '#241c3c'); G.add(PRIM.box, M4(x, y0 + 1.42, z, w + 0.08, 0.16, d + 0.08), '#ff2f9e', 0.9); }
+    add(G.build(), mat).receiveShadow = true;
+    const V = new Geo(); for (let x = X0 + 8; x < X1; x += CELL) for (const z of [Z0 + 0.25, Z1 - 0.25]) V.add(PRIM.box, M4(x + 0.0, y0 + H - 1.25, z, 5, 0.7, 0.1)); for (let z = Z0 + 8; z < Z1; z += CELL) for (const x of [X0 + 0.25, X1 - 0.25]) V.add(PRIM.box, M4(x, y0 + H - 1.25, z, 0.1, 0.7, 5));
+    add(V.build(), ctx.shader('varying vec3 vWP;void main(){vWP=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}', `varying vec3 vWP;uniform vec3 uWin;void main(){gl_FragColor=vec4(applyFog(uWin*1.25,vWP),1.);${OUT}}`, { uniforms: { uWin } })); }
+  // лампы
+  { const g = new Geo(), T = new THREE.InstancedMesh((() => { for (let k = 0; k < 6; k++) { const a = (k + 0.5) * Math.PI / 3 + Math.PI / 6; g.add(PRIM.box, M4(Math.cos(a) * 1.55, 0, Math.sin(a) * 1.55, 0.13, 0.1, 1.86, 0, -a)); } return g.build(); })(), ctx.shader('varying vec3 vWP;void main(){vec4 q=instanceMatrix*vec4(position,1.);vWP=q.xyz;gl_Position=projectionMatrix*viewMatrix*q;}', `varying vec3 vWP;uniform vec3 uA,uB;${ZONE}void main(){vec3 c=mix(uA,uB,zone(vWP.xz));gl_FragColor=vec4(applyFog(mix(c,vec3(1.),.16)*1.9,vWP),1.);${OUT}}`, { uniforms: tint }), tubes.length); tubes.forEach(([x, z], k) => T.setMatrixAt(k, M4(x, y0 + H - 0.5, z))); T.frustumCulled = false; T.renderOrder = 3; group.add(T); }
+  // колонны: жёлто-чёрный низ, цветной пояс
+  { const g = new Geo(), M = [], C = [], z = ['#ff5d8f', '#35c9e8', '#ffc53a', '#8f7bff'], c = new THREE.Color(); g.add(PRIM.box, M4(0, H / 2, 0, 0.9, H, 0.9), '#6a6584'); for (let k = 0; k < 5; k++) g.add(PRIM.box, M4(0, 0.12 + k * 0.24, 0, 0.96, 0.24, 0.96), k % 2 ? '#1c1c26' : '#ffcf2e', 0.08); g.add(PRIM.box, M4(0, 2.3, 0, 0.94, 0.9, 0.94), '#e8e8f0', 0.55);
+    for (let x = X0 + CELL; x < X1; x += CELL) for (let q = Z0 + CELL; q < Z1; q += CELL) if (off(x, q) > 3.4) { M.push(M4(x, y0, q)); C.push(z[(Math.floor(x / 40) + Math.floor(q / 40) * 3 & 3)]); }
+    const b = g.build(); b.attributes.aLm.array.fill(0.3); chunked(b, mat, M, C.map((k) => c.set(k).lerp(new THREE.Color('#fff'), 0.45).clone()), 12, group); }
+  // прокачанные тачки мордой к трассе
+  const crew = [], holder = new THREE.Group(); { const want = PHONE || low ? 5 : 10, col = (v, o) => Math.abs(v - o - Math.round((v - o) / CELL) * CELL); const pod = new Geo(ctx.field); let next = 6; for (let i = 6; i < N && crew.length < want; i++) for (const sd of [1, -1]) { if (i < next) break; const p = P[i], l = sd * (p.hw + 6), x = p.x + p.rx * l, z = p.z + p.rz * l; if (off(x, z) < 5.4 || x < X0 + 4 || x > X1 - 4 || z < Z0 + 4 || z > Z1 - 4 || col(x, X0) < 2.1 && col(z, Z0) < 3 || crew.some((c) => Math.hypot(c.x - x, c.z - z) < 9)) continue;
+      const m = createCar(CREW[crew.length % CREW.length][4], { texSize: 512, groundAt: () => y0 + 0.8 }), g = m.group; g.position.set(x, y0 + 0.8, z); next = i + Math.floor(N / want * 0.86); g.rotation.set(0, Math.atan2(x - p.x, z - p.z) + (R() - 0.5) * 1.1, 0); g.traverse((o) => { o.castShadow = false; }); { const F = (yy, a, h, d, c, e) => pod.add(PRIM.box, M4(x, y0 + yy, z, a, h, d, 0, g.rotation.y), c, e); F(0.38, 2.9, 0.76, 5.4, '#1d1830'); F(0.7, 2.98, 0.07, 5.48, ['#ff2f9e', '#2fc8ff', '#ffb52e'][crew.length % 3], 2.2); F(0.12, 2.98, 0.07, 5.48, ['#ff2f9e', '#2fc8ff', '#ffb52e'][crew.length % 3], 2.2); } holder.add(g); crew.push({ m, g, x, z, st: { night: 1, brake: false }, on: 2 }); break; } add(pod.build(), mat); }
+  // машины на местах
+  { const g = new Geo(), M = [], C = [], c = new THREE.Color(), pal = ['#a82a34', '#8d88b0', '#24509a', '#b8521f', '#b07a20', '#1f8a70', '#a83a78', '#5f3aa8'], B = (x, y, z, a, b, d, col, e = 0, rx = 0) => g.add(PRIM.box, M4(x, y, z, a, b, d, rx), col, e);
+    B(0, 0.52, 0, 1.7, 0.5, 4.2, '#ffffff'); B(0, 0.82, -1.35, 1.62, 0.14, 1.3, '#ffffff', 0, 0.06); B(0, 1.02, 0.35, 1.46, 0.5, 2.1, '#1b2030'); B(0, 1.3, 0.4, 1.36, 0.09, 1.6, '#ffffff'); for (const s of [-1, 1]) { B(s * 0.6, 0.62, -2.1, 0.36, 0.14, 0.06, '#fff6dc', 0.5); B(s * 0.6, 0.66, 2.1, 0.4, 0.14, 0.06, '#d8202c', 0.6); for (const z of [-1.3, 1.3]) g.add(PRIM.cyl, M4(s * 0.76, 0.31, z, 0.31, 0.22, 0.31, 0, 0, Math.PI / 2), '#15151c'); }
+    B(0, 0.03, 0, 2.3, 0.02, 4.7, '#ffffff', 1.1); B(0, 1.22, 1.95, 1.7, 0.07, 0.42, '#15151c'); for (const s of [-1, 1]) B(s * 0.55, 1.05, 1.95, 0.08, 0.3, 0.3, '#15151c'); // неон под днищем и крыло
+    for (let z = Z0 + 8; z < Z1 - 4; z += 16) for (const [dz, r] of [[-5.2, 0], [5.2, Math.PI]]) for (let x = X0 + 1.333; x < X1 - 1; x += 2.6667) { const Z = z + dz + 0; if (Z < Z0 + 3 || Z > Z1 - 3 || R() > (low ? 0.3 : 0.52) || off(x, Z) < 6.4 || off(x, Z - 2) < 5 || off(x, Z + 2) < 5 || crew.some((q) => Math.hypot(q.x - x, q.z - Z) < 5.5)) continue; M.push(M4(x, y0, Z, 1, 0.95 + R() * 0.2, 1, 0, r + (R() < 0.2 ? Math.PI : 0) + (R() - 0.5) * 0.05)); C.push(pal[R() * 8 | 0]); }
+    const b = g.build(); b.attributes.aLm.array.fill(0.3); chunked(b, mat, M, C, 12, group, !low); }
+  // бортики, покрышки, линии, стрелки, неоновые вывески
+  { const G = new Geo(ctx.field), sign = (k, m, e) => { const g = new THREE.PlaneGeometry(1, 1), [a, b, w, h] = RECT[k], u = g.attributes.uv; for (let i = 0; i < 4; i++) u.setXY(i, (a + 1 + u.getX(i) * (w - 2)) / AT, 1 - (b + 1 + (1 - u.getY(i)) * (h - 2)) / AH); G.add(g, m, '#ffffff', e, true); }, on = (p, l, m) => new THREE.Matrix4().multiplyMatrices(frame(p, l), m);
+    edgeWalls(track, () => G, mat, group, ['#26262e', '#26262e', '#ffcf2e', '#26262e', '#26262e', '#e9e6de'], !low);
+    for (const sd of [-1, 1]) { sweep(G, P, 0, N, sd, [[-0.32, 0.004], [-0.14, 0.004]], '#ffe9a8', 0.35); sweep(G, P, 0, N, sd, [[1.72, 0.97], [1.72, 1.03]], '#15151c', 0); }
+    for (let i = 0; i < N; i++) { const p = P[i]; if (Math.abs(p.k) > 0.02 && i % 4 === 0) { const s = -Math.sign(p.k), m = on(p, s * (p.hw + 3), M4(0, 1.95, 0, 1.3, 1.3, 1, 0, -s * 0.5)); sign(p.k > 0 ? 'chevR' : 'chevL', m, 1.6); } if (Math.abs(p.k) < 0.004 && i % 12 === 6) { for (const s of [-1, 1]) G.add(PRIM.box, on(p, s * 0.5, M4(0, 0.006, 0.0, 0.28, 0.008, 1.7, 0, s * 0.62)), '#ffffff', 0.25); } }
+    { const p = P[2]; for (let a = 0; a < 14; a++) for (let b = 0; b < 2; b++) G.add(PRIM.box, on(p, -6.5 + a, M4(0, 0.004, b - 0.5, 1, 0.008, 1)), (a + b) % 2 ? '#15151c' : '#f4f1ea', 0.1); sign('start', on(P[4], 0, M4(0, H - 0.95, 0, 9, 1.05, 1)), 2.2); for (const s of [-1, 1]) G.add(PRIM.post, on(P[4], s * (p.hw + 2.6), M4(0, H / 2, 0, 0.14, H, 0.14)), '#e0452f', 0.2); G.add(PRIM.box, on(P[4], 0, M4(0, H - 0.4, -0.1, p.hw * 2 + 5.2, 0.12, 0.12)), '#e0452f', 0.2); }
+    const S = ['drift', 'ramen', 'yoru', 'onsen']; for (let k = 0, x = X0 + 16; x < X1 - 8; x += 24, k++) { sign(S[k % 4], M4(x, y0 + 2.75, Z0 + 0.4, 5, 2, 1), 2); sign(S[(k + 2) % 4], M4(x, y0 + 2.75, Z1 - 0.4, 5, 2, 1, 0, Math.PI), 2); } for (let k = 1, z = Z0 + 16; z < Z1 - 8; z += 24, k++) { sign(S[k % 4], M4(X0 + 0.4, y0 + 2.75, z, 5, 2, 1, 0, Math.PI / 2), 2); sign(S[(k + 1) % 4], M4(X1 - 0.4, y0 + 2.75, z, 5, 2, 1, 0, -Math.PI / 2), 2); }
+    const q = add(G.build(), mat); q.receiveShadow = true; }
+
+  // бегущий неон: арки над трассой и трубка по бортикам
+  { const G = new Geo(); for (const sd of [-1, 1]) sweep(G, P, 0, N, sd, [[1.70, 0.98], [1.70, 1.07]], '#ffffff', 0); let n = 0; const free = (p, l) => off(p.x + p.rx * l, p.z + p.rz * l) > 2.2;
+    for (let i = 14; i < N - 4; i += 11) { const p = P[i], w = p.hw + 2.9; if (!free(p, w) || !free(p, -w)) continue; n++; const b = (x, y, a, h) => G.add(PRIM.box, new THREE.Matrix4().multiplyMatrices(frame(p, 0), M4(x, y, 0, a, h, 0.12)), '#ffffff'); for (const s of [-1, 1]) { b(s * w, 2.2, 0.12, 4.4); b(s * (w - 0.35), 2.2, 0.06, 4.4); } b(0, H - 0.72, w * 2, 0.12); b(0, H - 0.98, w * 2 - 0.7, 0.06); }
+    const m = add(G.build(), ctx.shader('varying vec3 vWP;void main(){vWP=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}', `varying vec3 vWP;uniform vec3 uA,uB;void main(){float w=vWP.x*.11+vWP.z*.09-uTime*2.2;vec3 c=mix(uA,uB,.5+.5*sin(w));float r=smoothstep(.93,1.,sin(w*1.7+vWP.y*.8));gl_FragColor=vec4(applyFog(mix(c,vec3(1.),.06+.6*r)*1.6,vWP),1.);${OUT}}`, { uniforms: tint, side: THREE.DoubleSide })); m.renderOrder = 3; }
+  // граффити на щитах у поворотов и на стенах, неоновые вывески
+  { const plane = (L, w, h, m, uv) => { const g = new THREE.PlaneGeometry(w, h).applyMatrix4(m), u = g.attributes.uv; if (uv) for (let i = 0; i < 4; i++) u.setXY(i, (uv[0] + u.getX(i) * uv[2]) / 1024, 1 - (uv[1] + (1 - u.getY(i)) * uv[3]) / 1024); L.push(g); }, join = (L) => { const p = [], u = [], ix = []; for (const g of L) { const b = p.length / 3; p.push(...g.attributes.position.array); u.push(...g.attributes.uv.array); for (const i of g.index.array) ix.push(i + b); g.dispose(); } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.setIndex(ix); return g; }, on = (p, l, m) => new THREE.Matrix4().multiplyMatrices(frame(p, l), m), HP = Math.PI / 2;
+    const A = [], B = [], tM = shared('mural', () => canvas(low ? 1024 : 2048, low ? 256 : 512, mural)), tN = shared('tneon', () => canvas(1024, 1024, neon)), V = 'varying vec3 vWP;varying vec2 vU;void main(){vU=uv;vWP=position;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}', F = 'varying vec3 vWP;varying vec2 vU;uniform sampler2D uTx;uniform vec3 uA,uB;' + ZONE;
+    const sg = (k, w, m) => plane(B, w, w * NS[k][3] / NS[k][2], m, NS[k]);
+    for (let x = X0 + 28; x < X1 - 14; x += 48) { plane(A, 24, H, M4(x, y0 + H / 2, Z0 + 0.32)); plane(A, 24, H, M4(x, y0 + H / 2, Z1 - 0.32, 1, 1, 1, 0, Math.PI)); } for (let z = Z0 + 28; z < Z1 - 14; z += 48) { plane(A, 24, H, M4(X0 + 0.32, y0 + H / 2, z, 1, 1, 1, 0, HP)); plane(A, 24, H, M4(X1 - 0.32, y0 + H / 2, z, 1, 1, 1, 0, -HP)); }
+    let last = -99; for (let i = 4; i < N; i++) { const p = P[i]; if (Math.abs(p.k) < 0.02 || i - last < 9) continue; const s = -Math.sign(p.k), l = s * (p.hw + 4.6), x = p.x + p.rx * l, z = p.z + p.rz * l; if (off(x, z) < 3.6) continue; last = i; plane(A, 13, 3.3, on(p, l, M4(0, 1.75, 0, 1, 1, 1, 0, -s * HP))); }
+    const K = ['touge', 'drift', 'run', 'arrow', 'nitro', 'ramen']; let k = 0; last = -99; for (let i = 20; i < N - 6; i++) { const p = P[i]; if (Math.abs(p.k) > 0.004 || i - last < 14 || (i - 14) % 11 < 3) continue; last = i; const q = K[k++ % 6]; sg(q, q === 'touge' ? 5 : 3.6, on(p, 0, M4(0, H - 1.35, 0))); const s = k % 2 ? 1 : -1; if (off(p.x + p.rx * s * (p.hw + 4), p.z + p.rz * s * (p.hw + 4)) > 3) sg(k % 2 ? 'tokyo' : 'bay', 1.5, on(p, s * (p.hw + 3.6), M4(0, 2.5, 0, 1, 1, 1, 0, -s * 0.5))); }
+    add(join(A), ctx.shader(V, F + `void main(){vec3 c=texture2D(uTx,vU).rgb;float g=.42+.5*smoothstep(0.,1.,vU.y);gl_FragColor=vec4(applyFog(c*(vec3(g)+mix(uA,uB,zone(vWP.xz))*.35),vWP),1.);${OUT}}`, { uniforms: { ...tint, uTx: { value: tM } } }));
+    add(join(B), ctx.shader(V, F + `void main(){vec3 c=texture2D(uTx,vU).rgb;gl_FragColor=vec4(c*1.6*exp(-length(vWP-cameraPosition)*.006),1.);${OUT}}`, { uniforms: { ...tint, uTx: { value: tN } }, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide }), 12); }
+
+  const sun = new THREE.DirectionalLight('#fff', 1.5), hemi = new THREE.HemisphereLight('#fff', '#667', 1.2), SZ = low ? 18 : 26, MAP = low || PHONE ? 1024 : 2048, L = new THREE.Vector3(0.28, 1, 0.2).normalize(); sun.castShadow = true; sun.shadow.mapSize.set(MAP, MAP); Object.assign(sun.shadow.camera, { left: -SZ, right: SZ, top: SZ, bottom: -SZ, near: 1, far: 60 }); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.04; sun.shadow.intensity = 0.7; sun.shadow.camera.updateProjectionMatrix(); group.add(sun, sun.target, hemi); scene.add(group, holder); const fw = new THREE.Vector3();
+  let t = 0; const c = new THREE.Vector3(), q = new THREE.Color();
+  const api = { wet: 0, nightK: 1, sun, trees: [], setMood, setSeeThrough() {}, crew, lampAt: (x, z) => ctx.field.ground(x, z), breakRail() {}, resetRails() {}, update, dispose };
+  function setMood(tm) {
+    const T = MOOD[tm] || MOOD.night; uA.value.set(T.a); uB.value.set(T.b); uWin.value.set(T.w); q.set(T.hz); for (const k of ['uFogCol', 'uSky0', 'uSky1', 'uSky2', 'uSky3', 'uMist', 'uShade']) U[k].value.copy(q); U.uFogSun.value.copy(q); U.uSunDir.value.copy(L); U.uSunCol.value.set(T.a).multiplyScalar(0.4); U.uRim.value.set(T.b);
+    U.uFogD.value = 1 / 150; U.uFogP.value.set(-999, 0, 0); U.uLay.value = 0; U.uNightK.value = 1; U.uWet.value = U.uSnow.value = U.uFlash.value = 0; U.uLampCol.value.set(T.a).lerp(q.set(T.b), 0.35).multiplyScalar(0.8);
+    sun.color.set(T.a).lerp(q.set('#ffffff'), 0.4); sun.intensity = T.s; hemi.color.set(T.a).lerp(q.set(T.b), 0.5); hemi.groundColor.set(T.b).multiplyScalar(0.5); hemi.intensity = T.h;
+    scene.background.set(T.hz); scene.fog.color.set(T.hz); scene.fog.near = 8; scene.fog.far = 260;
+    const S = scene.userData; (S.sunDir || (S.sunDir = new THREE.Vector3())).copy(L); (S.sunCol || (S.sunCol = new THREE.Color())).set(T.a); S.sunK = 0; S.time = tm; S.weather = 'clear';
+  }
+  function update(dt, camera, focus) {
+    t += Math.min(Math.max(dt || 0, 0), 0.1); U.uTime.value = t % 7200; camera.updateMatrixWorld(); c.setFromMatrixPosition(camera.matrixWorld); U.uCam.value.copy(c); U.uFocus.value.copy(focus);
+    const g = SZ * 2 / MAP * 4; sun.target.position.set(Math.round(focus.x / g) * g, y0, Math.round(focus.z / g) * g); sun.position.copy(sun.target.position).addScaledVector(L, 30);
+    camera.getWorldDirection(fw); for (const k of crew) { const dx = k.x - c.x, dz = k.z - c.z; k.g.visible = k.on > 0 || dx * dx + dz * dz < (PHONE || low ? 3600 : 8100) && dx * fw.x + dz * fw.z > -4; if (k.g.visible) { k.m.update(k.on ? 1 : dt || 0, k.st); if (k.on) k.on--; } }
+  }
+  function dispose() { scene.remove(group, holder); for (const k of crew) k.m.dispose?.(); group.traverse((o) => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }); sun.shadow.map?.dispose(); sun.dispose(); for (const d of ctx.disp) d.dispose(); scene.fog = oldFog; scene.background = oldBg; }
+  setMood(opt.time || 'night'); return api;
+}
