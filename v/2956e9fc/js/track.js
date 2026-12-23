@@ -1,5 +1,6 @@
 // Трасса: чистая математика без three.js — работает и в браузере, и в node-тестах.
 // Курс th: 0 = к -Z, плюс = вправо. Долина всегда в сторону +X, гора — в сторону -X.
+import { dragLayout } from './drag.js';
 export const STEP = 2, CELL = 5;
 // насыпь туннеля: a — вбок от оси; одна форма для картинки и для физики
 export const MOUND = { wide: 14, top: 8.6 };
@@ -29,7 +30,8 @@ export const TRACKS = {
     T(28, -85), S(12), T(24, 165), S(18, 'tn'), T(40, -170, 'tn'), S(18, 'tn'), T(24, 170), S(18), T(23, -165), S(14), T(25, 160), T(27, -180), S(50, 'hx'), T(38, 810, 'hx'), S(45, 'hx'),
     T(28, 90), S(12), T(24, -165), S(52), T(24, 165), S(16, 'tn'), T(36, -165, 'tn'), S(16, 'tn'), T(26, 160), T(34, -110), S(115)] },
   // замкнутые трассы: углы [x, z, радиус] по кругу; точки повторяются laps раз подряд, поэтому всё остальное считает их обычной дорогой
-  ring: { name: 'Hanabi Ring', biome: 'sakura', seed: 71, grade: 0, laps: 3, style: 'circuit', y: 74, hw: 7, path: [[0, 40], [0, -112, 38], [98, -122, 27], [84, -36, 30], [172, -28, 24], [166, 76, 36], [92, 62, 25], [78, 146, 28], [0, 140, 44]] },
+  // драг (25.12, вместо кольца): прямая, туннель, петля, мост в облаках; что где стоит — dragLayout в drag.js
+  drag: { name: 'Dragon Mile', biome: 'sakura', seed: 71, grade: 0.022, hw: 8.6, style: 'drag', segs: [S(800), S(240, 'tn'), S(830), S(420, 'br'), S(1200)] },
   garage: { name: 'Neon Garage', biome: 'sakura', seed: 83, grade: 0, laps: 4, style: 'parking', y: 0, hw: 7, ceil: 5.2, slick: 0.93, angle: 1.14, path: [[0, 26], [0, -54, 21], [46, -54, 21], [46, 26, 22], [92, 26, 22], [92, -54, 21], [142, -54, 23], [142, 74, 23], [84, 74, 28], [54, 100, 28], [0, 100, 23]] },
 };
 
@@ -156,7 +158,7 @@ export function createTrack(id, hard = false) {
     });
     for (let i = 0; i < n; i++) {
       let t = raw[i]; if (loop || P[i].br || P[i + 1]?.br || P[i - 1]?.br || P[i].tn || P[i + 1]?.tn || P[i - 1]?.tn) { P[i].side[sd] = 'guard'; continue; }
-      if (t === 'drop') { const blk = Math.floor(i / 22), outer = -Math.sign(P[i].k) === sd && Math.abs(P[i].k) > 0.012; t = !loop && hash(blk * 3.1 + sd * 7 + def.seed) < (outer ? 0.16 : 0.34) && i > 60 ? 'open' : 'rail'; }
+      if (t === 'drop') { const blk = Math.floor(i / 22), outer = -Math.sign(P[i].k) === sd && Math.abs(P[i].k) > 0.012; t = !loop && def.style !== 'drag' && hash(blk * 3.1 + sd * 7 + def.seed) < (outer ? 0.16 : 0.34) && i > 60 ? 'open' : 'rail'; }
       P[i].side[sd] = t;
     }
   }
@@ -175,8 +177,9 @@ export function createTrack(id, hard = false) {
   // туннель: камера не выходит сквозь стены и свод, пока сама внутри
   const TH = 6.4, keepTn = TN.some(Boolean) ? (v, hint) => { const q = project(v.x, v.z, hint), a = P[q.i]; if (!a.tn || Math.abs(q.lat) > q.hw + 6) return; const m = q.hw + 0.9, l = Math.min(m, Math.max(-m, q.lat)); if (l !== q.lat) { v.x += q.rx * (l - q.lat); v.z += q.rz * (l - q.lat); } v.y = Math.min(v.y, q.roadY + TH - 1.6 - 1.7 * (l / m) ** 2); } : null;
   // круги: те же точки ещё раз, с продолжением длины; миру отдаём один круг
+  if (def.style === 'drag') works.length = boxes.length = 0;
   let view = null; if (loop) { P.push({ ...P[0], i: n, s: n * STEP }); view = P.slice(); for (let i = n + 1; i < M0 * loop + 70; i++) P.push({ ...P[i % M0], i, s: i * STEP }); n = P.length; }
-  const T = { helix, keepCam: keepCam || keepTn, tunnelH: TH, style: def.style || '', ceil: def.ceil || 0, slick: def.slick || 1, angle: def.angle || 1, box: bx, heightNear, works, boxes, id, name: def.name, biome: def.biome, seed: def.seed, pts: P, n, length: (n - 1) * STEP, startI: 14, finishI: loop ? M0 * loop + 14 : n - 45, laps: loop, lapN: M0, grid, rails, drop, project, moundHit, heightAt, seenAt, terrainAt }; if (loop) T.view = { ...T, pts: view, n: M0 + 1, length: M0 * STEP, finishI: 110, loop: true }; return T;
+  const T = { helix, keepCam: keepCam || keepTn, tunnelH: TH, style: def.style || '', ceil: def.ceil || 0, slick: def.slick || 1, angle: def.angle || 1, box: bx, heightNear, works, boxes, id, name: def.name, biome: def.biome, seed: def.seed, pts: P, n, length: (n - 1) * STEP, startI: 14, finishI: loop ? M0 * loop + 14 : def.style === 'drag' ? n - 170 : n - 45, laps: loop, lapN: M0, grid, rails, drop, project, moundHit, heightAt, seenAt, terrainAt }; if (loop) T.view = { ...T, pts: view, n: M0 + 1, length: M0 * STEP, finishI: 110, loop: true }; if (def.style === 'drag') T.drag = dragLayout(T, hard); return T;
 }
 
 // замкнутая линия по углам: прямые и дуги, ровный шаг, кривизна и курс — из самих точек

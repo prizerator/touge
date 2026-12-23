@@ -10,6 +10,7 @@ import { buildDream } from './world/dream.js';
 import { buildTunnels } from './world/tunnel.js';
 import { buildBeasts } from './world/beasts.js';
 import { buildCircuit } from './world/circuit.js';
+import { buildStrip } from './world/strip.js';
 import { createParking } from './world/parking.js';
 import { buildWeather } from './world/weather.js';
 
@@ -49,7 +50,7 @@ export function createWorld(scene, renderer, track, opt = {}) {
   const A = analyze(track, road), plan = planProps(ctx, track, A, road), sky = buildSky(ctx, group, track, A), S = sky.S;
   const terrain = buildTerrain(ctx, group, track, A, bu, bio.litter), ribbon = buildRoad(ctx, group, track, A, bu, bio.litter);
   const propMat = ctx.toon('prop', { vertexColors: true, map: shared('signs' + track.id, () => signAtlas(track)), alphaTest: 0.5, side: THREE.DoubleSide }, { vPars: 'attribute float aEmit;varying float vEm;', vEnd: 'vEm=aEmit;', fPars: 'varying float vEm;', color: 'gEmit=vEm;diffuseColor.rgb*=.86+.28*texture2D(uNoise,vec2(vWP.x+vWP.z,vWP.y*1.4)/3.3).r;diffuseColor.rgb=mix(diffuseColor.rgb,SNOWC,uSnow*smoothstep(.55,.85,wN.y)*step(gEmit,.5))*(1.-uWet*.2);', out: 'outgoingLight+=diffuseColor.rgb*gEmit*(.1+uNightK*1.05);' });
-  const rails = buildRails(ctx, group, track, propMat), props = buildProps(ctx, group, track, A, road, propMat, plan), veg = buildVeg(ctx, group, track, A, bu, road), wx = buildWeather(ctx, group, track), train = buildTrain(ctx, group, track, A, propMat), extra = [track.pts.some((p) => p.br) && buildDream(ctx, group, track, A, propMat), track.pts.some((p) => p.tn) && buildTunnels(ctx, group, track, A, propMat), buildBeasts(ctx, group, track, A), track.style === 'circuit' && buildCircuit(ctx, group, track, A, road, propMat)].filter(Boolean);
+  const rails = buildRails(ctx, group, track, propMat), props = buildProps(ctx, group, track, A, road, propMat, plan), veg = buildVeg(ctx, group, track, A, bu, road), wx = buildWeather(ctx, group, track), train = buildTrain(ctx, group, track, A, propMat), extra = [track.pts.some((p) => p.br) && buildDream(ctx, group, track, A, propMat), track.pts.some((p) => p.tn) && buildTunnels(ctx, group, track, A, propMat), buildBeasts(ctx, group, track, A), track.style === 'circuit' && buildCircuit(ctx, group, track, A, road, propMat), track.drag && buildStrip(ctx, group, track, A, propMat)].filter(Boolean);
 
   const sun = new THREE.DirectionalLight('#fff', 3), hemi = new THREE.HemisphereLight('#fff', '#888', 1.5), SZ = low ? 26 : 34, MAP = low || PHONE ? 1024 : 2048; sun.castShadow = true; sun.shadow.mapSize.set(MAP, MAP);
   Object.assign(sun.shadow.camera, { left: -SZ, right: SZ, top: SZ, bottom: -SZ, near: 1, far: 230 }); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; sun.shadow.camera.updateProjectionMatrix(); group.add(sun, sun.target, hemi); scene.add(group);
