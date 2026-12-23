@@ -92,7 +92,7 @@ export class Car {
       // занос не должен съедать скорость, пока игрок держит газ
       const eat = Fl * Math.sin(beta); if (eat < 0 && d > 0.05 && v > 1) { const q = -eat * d * (0.45 + 0.27 * inp.thr) * (1 - 0.45 * hk) / v; ax += this.vx * q; az += this.vz * q; }
       // уклон
-      const e = 1.2, q0 = this.pr.p, flatR = over < 1.2, gx = flatR ? -q0.grade * q0.fx : (tr.heightAt(this.x + e, this.z) - tr.heightAt(this.x - e, this.z)) / (2 * e), gz = flatR ? -q0.grade * q0.fz : (tr.heightAt(this.x, this.z + e) - tr.heightAt(this.x, this.z - e)) / (2 * e); // на полотне наклон берём у дороги: скала рядом машину не качает
+      const e = 1.2, q0 = this.pr.p, flatR = over < 1.2, gx = flatR ? -q0.grade * q0.fx : (tr.heightNear(this.x + e, this.z, this.hint) - tr.heightNear(this.x - e, this.z, this.hint)) / (2 * e), gz = flatR ? -q0.grade * q0.fz : (tr.heightNear(this.x, this.z + e, this.hint) - tr.heightNear(this.x, this.z - e, this.hint)) / (2 * e); // на полотне наклон берём у дороги: скала рядом машину не качает
       const sl = Math.hypot(gx, gz), ks = sl > 0.35 ? 1 : 0.75, dv = 1 + sl * sl; ax -= T.g * gx * ks / dv; az -= T.g * gz * ks / dv; this.gx = gx; this.gz = gz;
       spin = this.hb ? 0 : Math.max(vf, 0) + d * inp.thr * 20 + (inp.thr > 0.9 && v < 7 ? 6 : 0);
       if (over > 1.5 && sl > 0.3 && this.y > this.pr.roadY + 0.1) { const up = (this.vx * gx + this.vz * gz) / sl; if (up > 0) { const q = up * Math.min(1, dt * 7) / sl; this.vx -= gx * q; this.vz -= gz * q; } } // на откос у дороги не въехать
@@ -172,8 +172,8 @@ export class Car {
     if (this.rest > 1.2) { this.vx = this.vy = this.vz = this.wx = this.wy = this.wz = 0; return; }
     this.vy -= 12 * dt; this.x += this.vx * dt; this.z += this.vz * dt; this.y += this.vy * dt; this.pr = tr.project(this.x, this.z, this.hint); this.hint = this.pr.i;
     let { qx: x, qy: y, qz: z, qw: w, wx, wy, wz } = this; const h2 = dt * 0.5; x += h2 * (wx * w + wy * z - wz * y); y += h2 * (wy * w + wz * x - wx * z); z += h2 * (wz * w + wx * y - wy * x); w += h2 * (-wx * this.qx - wy * this.qy - wz * this.qz); const ql = Math.hypot(x, y, z, w); this.qx = x / ql; this.qy = y / ql; this.qz = z / ql; this.qw = w / ql;
-    const e = 1.4, gx = (tr.heightAt(this.x + e, this.z) - tr.heightAt(this.x - e, this.z)) / (2 * e), gz = (tr.heightAt(this.x, this.z + e) - tr.heightAt(this.x, this.z - e)) / (2 * e), l = Math.hypot(gx, 1, gz), nx = -gx / l, ny = 1 / l, nz = -gz / l;
-    const A = [this.axis(0), this.axis(1), this.axis(2)], dt3 = (a) => a[0] * nx + a[1] * ny + a[2] * nz, dr = dt3(A[0]), du = dt3(A[1]), df = dt3(A[2]), ext = Math.abs(dr) * 0.86 + Math.abs(du) * 0.6 + Math.abs(df) * 1.95, cy = this.y + 0.6, hh = tr.heightAt(this.x, this.z), pen = ext - (cy - hh) * ny;
+    const e = 1.4, gx = (tr.heightNear(this.x + e, this.z, this.hint) - tr.heightNear(this.x - e, this.z, this.hint)) / (2 * e), gz = (tr.heightNear(this.x, this.z + e, this.hint) - tr.heightNear(this.x, this.z - e, this.hint)) / (2 * e), l = Math.hypot(gx, 1, gz), nx = -gx / l, ny = 1 / l, nz = -gz / l;
+    const A = [this.axis(0), this.axis(1), this.axis(2)], dt3 = (a) => a[0] * nx + a[1] * ny + a[2] * nz, dr = dt3(A[0]), du = dt3(A[1]), df = dt3(A[2]), ext = Math.abs(dr) * 0.86 + Math.abs(du) * 0.6 + Math.abs(df) * 1.95, cy = this.y + 0.6, hh = tr.heightNear(this.x, this.z, this.hint), pen = ext - (cy - hh) * ny;
     if (pen > 0) {
       this.y += Math.min(pen, 0.5) * ny + Math.max(0, pen - 0.5); const vn = this.vx * nx + this.vy * ny + this.vz * nz; const im = Math.max(0, -vn);
       if (vn < 0) { const j = im * (im > 3 ? 1.36 : 1); this.vx += nx * j; this.vy += ny * j; this.vz += nz * j; }

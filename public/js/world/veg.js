@@ -1,7 +1,7 @@
 // Растительность: кроны из карточек-сгустков, повёрнутых к камере, с нормалями от шара; трава; валуны.
 import { moundY } from './tunnel.js';
 import * as THREE from 'three';
-import { rng, clamp, sstep, lerp, M4, shared } from './util.js';
+import { rng, clamp, sstep, lerp, M4, shared, roadIndex } from './util.js';
 import { noise2 } from '../track.js';
 import { GROUND } from './terrain.js';
 
@@ -117,12 +117,13 @@ vec3 tk=mix(vec3(.13,.085,.075),vec3(.27,.19,.16),texture2D(uNoise,vec2(vLU.x*.6
   const pick = (T, r) => { for (const t of T) { r -= t[1]; if (r <= 0) return t; } return T[0]; };
   const slope = (x, z) => Math.hypot(A.ht(x + 3, z) - A.ht(x - 3, z), A.ht(x, z + 3) - A.ht(x, z - 3)) / 6;
   const T = NEAR[track.biome], dens = low ? 0.55 : 1, [bx0, bx1, bz0, bz1] = track.box, pad = track.style === 'circuit' ? (x, z) => x > bx0 - 50 && x < bx1 + 50 && z > bz0 - 50 && z < bz1 + 50 : () => false; // на площадке ничего не растёт
+  const roadB = roadIndex({ pts: track.pts.filter((p) => p.br) }), roof = (x, z, y) => { const r = roadB(x, z, 24); return !!r.p && r.d < r.p.hw + 6 && r.p.y > y && y > r.p.y - 17; }; // над головой мост: дереву нет места
   const under = (p, y) => p.br && y > p.low - 13; // под мостом — только то, что ниже настила
   // дерево-великан, вокруг которого вьётся спираль
   if (track.helix) { const H = track.helix, B = track.biome; if (B === 'snow') put('cedar', H.x, H.low - 20, H.z, 10.5, ['#4b8276']); else { const k = B === 'autumn' ? 'maple' : 'sakura', c = B === 'autumn' ? ['#e2401f', '#f0641f'] : ['#ffc0d6', '#ffafcb']; put(k, H.x, H.top - 6, H.z, 7.5, c); for (let q = 0; q < 6; q++) { const a = q * 1.047 + 0.4; put(k, H.x + Math.sin(a) * 15, H.top + 7 + (q % 3) * 3, H.z + Math.cos(a) * 15, 3.4 + (q % 2), c); } } }
   // ближние деревья вдоль трассы
   for (const p of track.pts) for (const sd of [-1, 1]) {
-    for (let q = 0; q < 2; q++) { if (R() > 0.42 * dens) continue; const off = 3.6 + R() ** 1.4 * 38, l = sd * (p.hw + off), x = p.x + p.rx * l + (R() - 0.5) * 2, z = p.z + p.rz * l + (R() - 0.5) * 2, d = road(x, z), clear = d.d - d.p.hw; if (clear < (d.p.tn ? 15 : 3.4) || pad(x, z)) continue; const y = A.ht(x, z); if (under(d.p, y) || under(p, y)) continue; const below = y < d.p.y - 5, side = p.side[sd], drop = side === 'open' || side === 'rail';
+    for (let q = 0; q < 2; q++) { if (R() > 0.42 * dens) continue; const off = 3.6 + R() ** 1.4 * 38, l = sd * (p.hw + off), x = p.x + p.rx * l + (R() - 0.5) * 2, z = p.z + p.rz * l + (R() - 0.5) * 2, d = road(x, z), clear = d.d - d.p.hw; if (clear < (d.p.tn ? 15 : 3.4) || pad(x, z)) continue; const y = A.ht(x, z); if (under(d.p, y) || under(p, y) || roof(x, z, y)) continue; const below = y < d.p.y - 5, side = p.side[sd], drop = side === 'open' || side === 'rail';
       if (slope(x, z) > 1.15) continue; if (drop && !below && R() > 0.30) continue; if (side === 'wall' && clear < 4.6) continue; if (clear < 7 && Math.abs(p.k) > 0.02 && Math.sign(p.k) === sd && R() < 0.75) continue; if (noise2(x / 45, z / 45, 5) < 0.3 && !below) continue;
       const t = pick(T, clear < 16 ? R() * 0.72 : R()); put(t[0], x, y - 0.1, z, lerp(t[3], t[4], R()), t[2]); }
     if (R() < 0.34 * dens) { const l = sd * (p.hw + 2.7 + R() ** 1.5 * 12), x = p.x + p.rx * l, z = p.z + p.rz * l, d = road(x, z), side = p.side[sd]; if (d.d - d.p.hw > (d.p.tn ? 15 : side === 'wall' ? 4.8 : 2.6)) { const y = A.ht(x, z); if (slope(x, z) < 1.5 && !pad(x, z) && !under(d.p, y) && !under(p, y)) put('bush', x, y - 0.1, z, 0.7 + R() * 0.8, track.biome === 'sakura' ? ['#6aa243', '#7fb548', '#58923f', '#e889b5'] : track.biome === 'autumn' ? ['#c4552a', '#b8862f', '#8d8a3a', '#d9702b'] : ['#5b7f70', '#6d8a74']); } }
