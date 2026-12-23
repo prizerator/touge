@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createTrack } from './track.js';
-import { Car, Bot, Score, LIMITERS, limiterOf } from './physics.js';
+import { Car, Bot, Score, LIMITERS, limiterOf, HOT } from './physics.js';
 import { Items, ITEMS, KIND , AIMED } from './items.js';
 import { createWorld } from './world.js';
 import * as CM from './carmodel.js';
@@ -38,18 +38,20 @@ const save = () => { localStorage.tougeCar = JSON.stringify(cfg); localStorage.t
 const spec = (c) => CARS.find((x) => x.id === c.type) || CARS[0];
 
 // --- мир
-let scene, world, track, fx, items, trackId, cur = {}, headlight, lamp; const cache = new Map();
+let scene, world, track, fx, items, trackId, worldId, cur = {}, headlight, lamp; const cache = new Map(), isHard = (s) => s.mode === 'hard', wid = (s) => s.track + (isHard(s) ? '!' : '');
+// у трассы в памяти один вариант, обычный или усиленный: второй освобождается
+function freeWorld(id) { const w = cache.get(id); if (!w) return; cache.delete(id); w.sc.traverse((o) => { o.geometry?.dispose(); for (const m of [o.material].flat()) if (m) { for (const k in m) if (m[k]?.isTexture) m[k].dispose(); m.dispose(); } if (o.isInstancedMesh || o.isLight) o.dispose?.(); }); }
 post = SOFT ? null : createPost?.(renderer, { quality: gfx.low ? 'low' : quality }) || null; if (SOFT) ui.soft(); post?.setSize(innerWidth, innerHeight, pr);
 function loadWorld(s) {
-  if (s.track !== trackId) {
-    trackId = s.track; let w = cache.get(trackId);
+  if (wid(s) !== worldId) {
+    trackId = s.track; worldId = wid(s); let w = cache.get(worldId);
     if (!w) {
-      const sc = new THREE.Scene(), tr = createTrack(trackId); w = { sc, tr, wo: createWorld(sc, renderer, tr.view || tr, { time: s.time, weather: s.weather, quality }), fx: new FX(sc), time: s.time, weather: s.weather }; w.fx.near = (o) => o.y - tr.heightNear(o.x, o.z, Math.round((o.s || 0) / 2)) < 1.4;
-      w.hl = new THREE.SpotLight(0xfff0cc, 0, 90, 0.5, 0.65, 1.1); w.lp = new THREE.PointLight(0xffc890, 0, 9, 1.4); sc.add(w.hl, w.hl.target, w.lp); w.it = new Items(sc, tr); cache.set(trackId, w);
+      const sc = new THREE.Scene(), tr = createTrack(trackId, isHard(s)); w = { sc, tr, wo: createWorld(sc, renderer, tr.view || tr, { time: s.time, weather: s.weather, quality }), fx: new FX(sc), time: s.time, weather: s.weather }; w.fx.near = (o) => o.y - tr.heightNear(o.x, o.z, Math.round((o.s || 0) / 2)) < 1.4;
+      w.hl = new THREE.SpotLight(0xfff0cc, 0, 90, 0.5, 0.65, 1.1); w.lp = new THREE.PointLight(0xffc890, 0, 9, 1.4); sc.add(w.hl, w.hl.target, w.lp); w.it = new Items(sc, tr); cache.set(worldId, w);
     }
-    ({ sc: scene, tr: track, wo: world, fx, hl: headlight, lp: lamp, it: items } = w); for (const r of racers) if (r.model) scene.add(r.model.group); ui.setMap(track);
+    ({ sc: scene, tr: track, wo: world, fx, hl: headlight, lp: lamp, it: items } = w); for (const r of racers) if (r.model) scene.add(r.model.group); ui.setMap(track); freeWorld(worldId.endsWith('!') ? worldId.slice(0, -1) : worldId + '!');
   }
-  const w = cache.get(trackId); if (s.time !== w.time || s.weather !== w.weather) { world.setMood(s.time, s.weather); w.time = s.time; w.weather = s.weather; } post?.setMood(s.time, s.weather); cur = { ...s };
+  const w = cache.get(worldId); if (s.time !== w.time || s.weather !== w.weather) { world.setMood(s.time, s.weather); w.time = s.time; w.weather = s.weather; } post?.setMood(s.time, s.weather); cur = { ...s };
 }
 // смена сцены без темноты: старый кадр держится поверх, пока готовится новый
 let wipeIn = 0, snapReq = null;
@@ -74,14 +76,14 @@ function showroom() { clearRacers(); me = addRacer({ key: 'me', me: true, name: 
 function begin(s, list, at) { swap(() => begin2(s, list, at)); }
 function begin2(s, list, at) {
   ui.close(); clearRacers(); loadWorld(s); fx.clear();
-  for (const r of track.rails) { r.broken = false; r.wear = 0; } if (world.resetRails) world.resetRails(); items.reset(); ui.splat(0); chill = s.mode === 'chill'; calmMusic(chill); items.calm(chill); ui.chill(chill); Object.assign(bt, { t: 0, clean: 0, seen: {}, gate: -1, gates: 0 });
-  list.forEach((o, i) => { const r = addRacer({ ...o, slot: i, col: COL[i] }); if (o.me) me = r; if (o.remote) r.remote = new Remote(); if (o.isBot) r.bot = new Bot(0.55 + 0.2 * (i % 3), i % 2 ? 1.6 : -1.6, i * 2.1); }); items.alone = list.length < 2; if (chill) for (const r of racers) if (r.car) { r.car.soft = true; r.car.cap = 20.5; r.car.hurt = () => {}; }
-  goAt = at ?? performance.now() + (chill ? 700 : 4300); if (chill) { ui.count('Chill Vibe<small>夜のドライブ</small>', 'vibe'); setTimeout(() => { if (chill) ui.count(''); }, 3400); } raceT = 0; lap = 0; sendOff = net.off; finished = shown = paused = false; if (musState) raceTrack(); state = 'race'; camT.init = false; lastCount = 9; ui.hud(true); hintI = 0; if (touch.on) localStorage.tougeGuide = guideN = guideN + 1;
+  for (const r of track.rails) { r.broken = false; r.wear = 0; } if (world.resetRails) world.resetRails(); items.reset(); ui.splat(0); chill = s.mode === 'chill'; hard = isHard(s); ui.hard(hard); calmMusic(chill); items.calm(chill); ui.chill(chill); Object.assign(bt, { t: 0, clean: 0, seen: {}, gate: -1, gates: 0 });
+  list.forEach((o, i) => { const r = addRacer({ ...o, slot: i, col: COL[i] }); if (o.me) me = r; if (o.remote) r.remote = new Remote(); if (o.isBot) r.bot = new Bot(hard ? 0.55 + 0.22 * (i % 3) : 0.55 + 0.2 * (i % 3), i % 2 ? 1.6 : -1.6, i * 2.1); }); items.alone = list.length < 2; if (hard) for (const r of racers) if (r.car) r.car.hot = HOT; if (chill) for (const r of racers) if (r.car) { r.car.soft = true; r.car.cap = 20.5; r.car.hurt = () => {}; }
+  goAt = at ?? performance.now() + (chill ? 700 : 4300); if (hard) ui.count('Demon Mode<small>鬼</small>', 'vibe oni'); if (chill) { ui.count('Chill Vibe<small>夜のドライブ</small>', 'vibe'); setTimeout(() => { if (chill) ui.count(''); }, 3400); } raceT = 0; lap = 0; sendOff = net.off; finished = shown = paused = false; if (musState) raceTrack(); state = 'race'; camT.init = false; lastCount = 9; ui.hud(true); hintI = 0; if (touch.on) localStorage.tougeGuide = guideN = guideN + 1;
 }
 function startSolo() { net.cancel(); solo = true; const l = [{ key: 'me', me: true, name: prof.name, cfg }]; for (let i = 0; i < (set.mode === 'chill' ? 0 : set.bots); i++) l.push({ key: 'b' + i, isBot: i + 1, name: BOTN[i], cfg: botCfg(i) }); begin(set, l); }
 function toMenu() { solo = true; chill = false; swap(() => { state = 'menu'; loadWorld(set); showroom(); menuMain(); }); }
 const setActs = (done) => ({ track: (v) => done({ track: v }), time: (v) => done({ time: v }), weather: (v) => done({ weather: v }), bots: (v) => done({ bots: +v }), mode: (v) => done(v === 'chill' ? { mode: v, time: 'night', weather: 'clear' } : { mode: v }) });
-function applySet(ch) { Object.assign(set, ch); save(); swap(() => { const nt = set.track !== trackId; loadWorld(set); if (nt) showroom(); }); }
+function applySet(ch) { Object.assign(set, ch); save(); swap(() => { const nt = wid(set) !== worldId; loadWorld(set); if (nt) showroom(); }); }
 let codeIn = '';
 function menuMain() {
   ui.main({ name: prof.name, set, code: codeIn }, { ...ui.volActs, gfx: setGfx, names: () => setNames(), name: (v) => { v = v.trim(); if (v) { prof.name = v; save(); } }, code: (v) => { codeIn = v; }, solo: startSolo, host: () => joinRoom(''), join: () => (codeIn.trim().length === 6 ? joinRoom(codeIn.trim().toUpperCase()) : ui.toast('Type the 6 letter code')), garage: () => garage(menuMain), ...setActs((c) => { applySet(c); menuMain(); }) });
@@ -156,7 +158,7 @@ function tune(raw) {
   if (f > 50 || bench.bad > 1 || gfx.done) return; const fx = post && !post.low, h = pr * innerHeight, t = { f, k: gfx.k, fx: false };
   if (fx && (h <= 1200 || bench.bad)) { t.fx = true; gfx.low = true; post.setQuality('low'); } else if (h > 760) { gfx.k *= Math.max(0.8, 740 / h); resize(); } else return; bench.trial = t; bench.t = -0.8;
 }
-function lobbyWorld() { swap(() => { const r = net.room; if (!r) return; const nt = r.set.track !== trackId; loadWorld(r.set); if (nt || racers.length !== 1) showroom(); }); }
+function lobbyWorld() { swap(() => { const r = net.room; if (!r) return; const nt = wid(r.set) !== worldId; loadWorld(r.set); if (nt || racers.length !== 1) showroom(); }); }
 let lastGo = 0;
 // прогулка с друзьями: кто вошёл — появляется на дороге, кто вышел — исчезает
 function riders(m) {
@@ -242,8 +244,10 @@ const itemCb = {
 };
 // --- шаг
 let musState = null; const IDLE = { steer: 0, thr: 0, brk: 0, hb: true }; let acc = 0, sendT = 0, lastCount = 9, hudT = 0, shake = 0, wrongT = 0;
+// кого прижимать: ближайший живой игрок, для бота-соперника раз в несколько шагов
+function foe(r) { const b = r.bot; if (b.foeN-- > 0) return; b.foeN = 6; b.foe = null; const c = r.car; for (const q of racers) { if (q === r || q.isBot || q.isBotR || q.fin) continue; const o = q.car || q.remote?.s; if (!o || o.x === undefined || o.tumble) continue; const p = track.project(o.x, o.z, c.pr.i), ds = p.s - c.pr.s; if (Math.hypot(o.x - c.x, o.z - c.z) < 30 && Math.abs(ds) < 25 && (!b.foe || Math.abs(ds) < Math.abs(b.foe.ds))) b.foe = { ds, lat: p.lat }; } }
 function stepRacer(r) {
-  const c = r.car; snapPrev(r); IDLE.rev = r.me && (G.rev || !touch.on && G.thr > 0) || !!r.bot && ((raceT * 0.7 + r.slot * 0.37) % 1 + 1) % 1 > 0.6 && raceT > -3.2; const inp = raceT <= 0 ? IDLE : r.bot ? r.bot.think(DT, c) : paused && !solo ? { steer: 0, thr: 0, brk: 0.4, hb: false } : G; if (r.me && touch.on && !r.bot && raceT > 0 && !(paused && !solo) && !padOn) thumb.step(DT, c, inp, touch.h || K.Space, touch.b || K.ArrowDown || K.KeyS);
+  const c = r.car; snapPrev(r); IDLE.rev = r.me && (G.rev || !touch.on && G.thr > 0) || !!r.bot && ((raceT * 0.7 + r.slot * 0.37) % 1 + 1) % 1 > 0.6 && raceT > -3.2; const inp = raceT <= 0 ? IDLE : r.bot ? (hard && r.isBot && foe(r), r.bot.think(DT, c)) : paused && !solo ? { steer: 0, thr: 0, brk: 0.4, hb: false } : G; if (r.me && touch.on && !r.bot && raceT > 0 && !(paused && !solo) && !padOn) thumb.step(DT, c, inp, touch.h || K.Space, touch.b || K.ArrowDown || K.KeyS);
   if (r.fin && c.pr.i > track.n - 30) { inp.thr = 0; inp.brk = c.speed > 1 ? 0.8 : 0; if (c.speed < 1) { c.vx = c.vz = 0; } }
   if (chill) c.step(DT, inp); else c.step(r.me ? DT * slowK() : DT, inp); c.slow = r.me ? slowK() : 1; for (const o of racers) if (o !== r) { const q = o.car || o.remote?.s; if (q && q.x !== undefined) c.bump(q); }
   c.hitNow = false;
@@ -262,13 +266,13 @@ function stepRacer(r) {
     r.score.update(DT, c); const L = r.score.last; if (r.me && r.score.nearT > 0.7 && !r.kiss) { ui.pop('SO CLOSE!', '壁ギリギリ'); snd.bank(2); } r.kiss = r.score.nearT > (r.kiss ? 0 : 0.7);
     if (r.me && L) { if (L.got > 250) { const t = L.got > 6000 ? 'GODLIKE 神業' : L.got > 3000 ? 'SUPREME 最高' : L.got > 1200 ? 'NICE DRIFT ナイス' : 'DRIFT ドリフト'; ui.pop('+' + L.got.toLocaleString('en-US'), t); snd.bank(L.got > 3000 ? 4 : L.got > 1200 ? 3 : 2); } if (L.lost > 250) { ui.pop('−' + L.lost.toLocaleString('en-US'), 'COMBO LOST', 'bad'); snd.lost(); } }
     // каждые GIFT очков за занос — бонус в руки; если руки заняты, подождёт
-    const n = Math.floor(r.score.total / GIFT); if (!chill && n > (r.gifts || 0) && !r.item && !c.tumble) { r.gifts = n; r.item = rollItem(r); r.itemT = 2 + Math.random() * 4; if (r.me) { snd.pick(); ui.item2(r.item, ITEMS[r.item]); ui.toast(`Drift bonus: ${ITEMS[r.item]}`, 1800); } }
+    const n = Math.floor(r.score.total / GIFT); if (!chill && n > (r.gifts || 0) && !r.item && !c.tumble) { r.gifts = n; r.item = rollItem(r); r.itemT = hard ? 0.5 + Math.random() * 1.5 : 2 + Math.random() * 4; if (r.me) { snd.pick(); ui.item2(r.item, ITEMS[r.item]); ui.toast(`Drift bonus: ${ITEMS[r.item]}`, 1800); } }
     if (chill) { if (r.me) beauty(c); endless(r, c); } else if (c.pr.i >= track.finishI && c.grounded) finish(r);
   }
 }
 // --- вылет с трассы как в кино: своя машина замедляется, камера со стороны, как с дрона; вернуться можно не сразу
 // --- спокойный режим: без финиша, оружия и поломок; очки за красоту
-let chill = false; const bt = { t: 0, clean: 0, seen: {}, gate: -1, gates: 0 };
+let chill = false, hard = false; const bt = { t: 0, clean: 0, seen: {}, gate: -1, gates: 0 };
 function bonus(n, name, jp) { me.score.total += n; ui.pop('+' + n, `${name} ${jp}`, 'cv'); snd.chime(); const o = me.car; for (let i = 0; i < 26; i++) { const a = i / 26 * 6.283, q = i % 3; fx.smoke.add(o.x + Math.sin(a) * 1.2, o.y + 0.5, o.z + Math.cos(a) * 1.2, o.vx * 0.8 + Math.sin(a) * 3.4, 1.6 + Math.random() * 2, o.vz * 0.8 + Math.cos(a) * 3.4, 1.3, 0.16, 0.05, 0.95, 1, q ? 0.62 : 0.86, q ? 0.8 : 0.5); } }
 function beauty(c) {
   const p = c.pr.p, on = c.d > 0.4 && Math.abs(c.beta) > 0.2 && c.speed > 7 && c.grounded && !c.tumble, S = bt.seen;
@@ -384,7 +388,7 @@ function frame(now) {
     st.speed = o.speed; st.steer = o.delta; st.wheelSpin = o.wheel; st.slip = o.slip; st.brake = o.braking || state !== 'race'; st.roll = o.bodyRoll; st.pitch = o.bodyPitch; st.night = state === 'garage' ? 1 : world.nightK; st.wreck = o.wreck || 0; st.flat = o.flat || 0; st.vx = o.vx; st.vy = o.vy || 0; st.vz = o.vz; st.flame = state === 'garage' ? (now - gBang < 55 ? 1 : 0) : o.flame || 0; if (state === 'garage') { const c = me.car; c.stepRev(Math.min(dt, 0.02), { thr: 0 }, 0, 0); } if (r.wr0 > 0 && !st.wreck) r.model.reset(); r.wr0 = st.wreck; r.model.setDamage(o.dmg); r.model.update(r.me && state === 'race' ? dt * slowK() : dt, st); if (live || o.tumble) { fx.car(r.me ? dt * slowK() : dt, o, r.sk, world.wet || 0, track.biome); grind(r, o, dt); }
     if (state === 'race' && !paused) { const d = Math.hypot(o.x - me.car.x, o.z - me.car.z); if (r.me) r.eng.update(dt, o.speed, r.car.rev > 0.1 ? 1 : raceT <= 0 ? (touch.on ? 0.1 : G.thr * 0.8) : r.bot ? 0.4 : G.thr, o.slip, chill ? 0.5 : 1, 0, o.rev, o.limiting); else { const rx = (o.x - cam.position.x) * cam.matrixWorld.elements[0] + (o.z - cam.position.z) * cam.matrixWorld.elements[2]; r.eng.update(dt, o.speed, 0.7, o.slip, Math.max(0, 1 - d / 60) ** 2 * 0.8, clamp(rx / 14, -0.8, 0.8), o.rev || 0, o.limiting); if (r.remote) { const f = o.flame > 0.9; if (f && !r.wf) snd.bang(limiterOf(r.cfg), Math.max(0, 1 - d / 55) ** 2 * 0.7, Math.random()); r.wf = f; } } } else r.eng.stop();
   }
-  if (chill && state === 'race') { /* дорога пустая */ } else if (state === 'race') { items.update(live ? dt : 0, racers, itemCb); if (live) for (const r of racers) if (r.bot && r.item && !r.fin && (r.itemT -= dt) < 0) { const to = items.target(r, racers); if (!AIMED[r.item] || to && Math.abs(to.o.s - r.o.s) < 80) { r.itemW = 0; useItem(r); } else if ((r.itemW = (r.itemW || 0) + 1) > 6) { r.itemW = 0; useItem(r); } else r.itemT = 1.5; } if (AIMED[me.item]) { const to = items.target(me, racers); ui.aim(to ? `${to.name} ${Math.round(Math.abs(to.o.s - me.o.s))} m` : 'throw ahead'); } else ui.aim(''); }
+  if (chill && state === 'race') { /* дорога пустая */ } else if (state === 'race') { items.update(live ? dt : 0, racers, itemCb); if (live) for (const r of racers) if (r.bot && r.item && !r.fin && (r.itemT -= dt) < 0) { const to = items.target(r, racers); if (!AIMED[r.item] || to && Math.abs(to.o.s - r.o.s) < (hard ? 120 : 80)) { r.itemW = 0; useItem(r); } else if ((r.itemW = (r.itemW || 0) + 1) > 6) { r.itemW = 0; useItem(r); } else r.itemT = 1.5; } if (AIMED[me.item]) { const to = items.target(me, racers); ui.aim(to ? `${to.name} ${Math.round(Math.abs(to.o.s - me.o.s))} m` : 'throw ahead'); } else ui.aim(''); }
   else if (!chill && state !== 'garage') items.update(dt, [], itemCb);
   const o = me.o; camera(dt, o, now / 1000); if (camMode === 2 && state === 'race' && !finished) me.model.group.visible = false; else me.model.group.visible = true;
   tags(dt); if (state === 'race') { if (camMode === 2 && !o.tumble) ui.tail(innerWidth / 2, innerHeight * 0.74); else { TV.set(o.x - Math.sin(o.yaw) * 2.1, o.y + 0.1, o.z + Math.cos(o.yaw) * 2.1).project(cam); ui.tail((TV.x * 0.5 + 0.5) * innerWidth, (0.5 - TV.y * 0.5) * innerHeight); } }

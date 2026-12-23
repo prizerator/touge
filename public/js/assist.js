@@ -4,7 +4,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 export class Thumb {
   constructor() { this.t = 0; this.w = 0; }
   // какая скорость годится для дороги впереди
-  safe(c) { const P = c.track.pts, n = c.track.n, i = c.pr.i; let v = 60; for (let j = 1; j < 42; j++) { const p = P[Math.min(n - 1, i + j)], k = Math.abs(p.k); if (k < 0.006) continue; const q = 8.6 * (c.track.slick || 1) * (1 - 0.2 * c.wet) / k; v = Math.min(v, Math.sqrt(q + 2 * 5 * Math.max(0, j * 2 - 7))); } return Math.max(9.5, v); }
+  safe(c) { const P = c.track.pts, n = c.track.n, i = c.pr.i; let v = 60; for (let j = 1; j < 42; j++) { const p = P[Math.min(n - 1, i + j)], k = Math.abs(p.k); if (k < 0.006) continue; const q = 8.6 * c.hot.pace * (c.track.slick || 1) * (1 - 0.2 * c.wet) / k; v = Math.min(v, Math.sqrt(q + 2 * 5 * Math.max(0, j * 2 - 7))); } return Math.max(9.5, v); }
   // inp меняется на месте: thr, brk, hb. held — DRIFT, brake — BRAKE
   step(dt, c, inp, held, brake) {
     const v = c.speed, sl = c.d > 0.35 && Math.abs(c.beta) > 0.16; this.t = held ? this.t + dt : 0; if (!this.n--) { this.n = 5; this.v = this.safe(c); } const vs = this.v;

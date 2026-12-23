@@ -38,7 +38,8 @@ export function noise2(x, y, s = 0) {
 }
 export const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-export function createTrack(id) {
+// hard — усиленный режим: дорога уже, ремонта больше
+export function createTrack(id, hard = false) {
   const def = TRACKS[id] || TRACKS.sakura;
   // 1. кривизна по длине, сглаженная (плавный вход в поворот)
   let k = []; const B = [], TN = [];
@@ -53,7 +54,7 @@ export function createTrack(id) {
   let x = 0, z = 0, y = 0, th = 0;
   for (let i = 0; i < n; i++) {
     const s = i * STEP, tight = Math.min(1, Math.abs(k[i]) * 32);
-    P.push({ i, s, x, y, z, th, k: k[i], br: B[i] || 0, tn: TN[i] || 0, hw: def.hw || (B[i] === 2 ? 7 : B[i] ? 6.4 : 5.6) + (B[i] ? 0.4 : 1.7) * tight, fx: Math.sin(th), fz: -Math.cos(th), rx: Math.cos(th), rz: Math.sin(th), side: { '-1': 'soft', 1: 'soft' }, grade: 0 });
+    P.push({ i, s, x, y, z, th, k: k[i], br: B[i] || 0, tn: TN[i] || 0, hw: (def.hw || (B[i] === 2 ? 7 : B[i] ? 6.4 : 5.6) + (B[i] ? 0.4 : 1.7) * tight) * (hard ? 0.93 : 1), fx: Math.sin(th), fz: -Math.cos(th), rx: Math.cos(th), rz: Math.sin(th), side: { '-1': 'soft', 1: 'soft' }, grade: 0 });
     const edge = smooth(0, 60, s) * smooth(0, 90, (n - i) * STEP);
     let u = 0; for (let j = -10; j <= 10; j++) u += B[i + j] ? 1 / 21 : 0; const g = def.grade * (0.35 + 0.65 * edge) * (1 + (0.45 * Math.sin(s / 95 + def.seed) + 0.25 * Math.sin(s / 37)) * (1 - u) + (B[i] === 1 ? -0.35 * u : 0.1 * u));
     P[i].grade = g; if (ring) { const q = ring.p[i]; Object.assign(P[i], { x: q.x, z: q.z, th: q.th, fx: Math.sin(q.th), fz: -Math.cos(q.th), rx: Math.cos(q.th), rz: Math.sin(q.th) }); continue; } th += k[i] * STEP; x += Math.sin(th) * STEP; z -= Math.cos(th) * STEP; y -= g * STEP;
@@ -147,8 +148,8 @@ export function createTrack(id) {
   for (const sd of [-1, 1]) for (let i = 0; i + 4 < n + (loop ? 1 : 0); i += 4) if (P[i].side[sd] === 'rail' && P[i + 3].side[sd] === 'rail') { rails.push({ id: rails.length, i0: i, i1: i + 4, sd, broken: false }); for (let j = i; j < i + 4; j++) P[j].rail = { ...(P[j].rail || {}), [sd]: rails.length - 1 }; }
     else for (let j = i; j < i + 4; j++) if (P[j].side[sd] === 'rail') P[j].side[sd] = 'open';
   // дорожные работы (перекрыта одна полоса) и коробки с бонусами — на спокойных участках, одинаково у всех игроков
-  const calm = (a, b) => { for (let i = a; i <= b; i++) if (Math.abs(P[i].k) > 0.017 || P[i].br || P[i].tn) return false; return true; }, works = [], boxes = [];
-  for (let i = 150; i < n - 170 && works.length < 2 && !loop; i++) if (calm(i - 5, i + 13) && hash(i * 1.7 + def.seed) < 0.3) { works.push({ i0: i, i1: i + 11, sd: hash(i * 5.3 + def.seed) < 0.5 ? 1 : -1 }); i += Math.floor(n / 4.2); }
+  const calm = (a, b) => { for (let i = a; i <= b; i++) if (Math.abs(P[i].k) > (hard ? 0.026 : 0.017) || P[i].br || P[i].tn) return false; return true; }, works = [], boxes = [];
+  for (let i = 150; i < n - 170 && works.length < (hard ? 5 : 2) && !loop; i++) if (calm(i - 5, i + 13) && hash(i * 1.7 + def.seed) < (hard ? 0.5 : 0.3)) { works.push({ i0: i, i1: i + 11, sd: hash(i * 5.3 + def.seed) < 0.5 ? 1 : -1 }); i += Math.floor(n / (hard ? 9 : 4.2)); }
   for (let i = loop ? 60 : 95; i < n - (loop ? 30 : 110); i++) if (Math.abs(P[i].k) < (loop ? 0.03 : 0.05) && P[i].br !== 2 && works.every((w) => i < w.i0 - 45 || i > w.i1 + 20)) { for (const l of [-2.1, 2.1]) boxes.push({ i, x: P[i].x + P[i].rx * l, y: P[i].y, z: P[i].z + P[i].rz * l }); i += loop ? 95 : 130; }
   // спираль: середина, верх, низ, радиус
   let helix = null; { const h0 = P.findIndex((p) => p.br === 2), H = []; for (let i = h0; i >= 0 && P[i]?.br === 2; i++) if (Math.abs(P[i].k) > 0.022) H.push(P[i]); if (H.length) { const m = H[H.length >> 1], r = 1 / Math.abs(m.k), s = Math.sign(m.k); helix = { x: m.x + m.rx * s * r, z: m.z + m.rz * s * r, r, top: H[0].y, low: H[H.length - 1].y }; } }
