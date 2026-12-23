@@ -1,7 +1,7 @@
 // Прогон ботов по всем трассам: доезжают ли, сколько заносов, ударов, падений.
 import { createTrack, TRACKS } from '../public/js/track.js'; import { Car, Bot, Score } from '../public/js/physics.js';
 let bad = 0;
-for (const id in TRACKS) for (const wet of [0, 0.8]) for (const sk of [0.6, 1]) {
+for (const id in TRACKS) if (id !== 'drag') for (const wet of [0, 0.8]) for (const sk of [0.6, 1]) {
   const tr = createTrack(id), c = new Car(tr), b = new Bot(sk), s = new Score(); c.wet = wet; let t = 0, drift = 0, hits = 0, mb = 0, vs = 0, n = 0, on = 0, off = 0;
   while (t < 400 && c.pr.i < tr.finishI) { const i = b.think(1 / 120, c); c.step(1 / 120, i); c.hitNow = false; for (const e of c.events) if (e.k === 'hit') { hits++; c.hitNow = true; } c.events.length = 0; s.update(1 / 120, c); if (c.d > 0.5) drift++; if (c.off) off++; mb = Math.max(mb, Math.abs(c.beta)); vs += c.speed; n++; t += 1 / 120; if (!Number.isFinite(c.x)) { console.log('NaN!'); bad = 1; break; } }
   s.flush(); if (t >= 400) bad = 1;

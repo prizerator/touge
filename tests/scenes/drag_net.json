@@ -1,0 +1,118 @@
+[
+ {
+  "name": "drag-A",
+  "url": "http://touge.localhost:8700/?track=drag&time=sunset&bots=1&level=3&mode=race",
+  "steps": [
+   {
+    "js": "new Promise(r=>{const i=setInterval(()=>{try{if(window.__g&&(document.querySelector('[data-a=host]'))){clearInterval(i);r('ok document.querySelector([data-a=host])')}}catch(e){}},30);setTimeout(()=>{clearInterval(i);r('TIMEOUT document.querySelector([data-a=host]) '+document.querySelector('#toast')?.textContent)},30000)})"
+   },
+   {
+    "js": "dispatchEvent(new KeyboardEvent('keydown',{code:'KeyZ'}));undefined"
+   },
+   {
+    "on": "[data-a=host]"
+   },
+   {
+    "js": "new Promise(r=>{const i=setInterval(()=>{try{if(window.__g&&(__g.net.room)){clearInterval(i);r('ok __g.net.room')}}catch(e){}},30);setTimeout(()=>{clearInterval(i);r('TIMEOUT __g.net.room '+document.querySelector('#toast')?.textContent)},30000)})"
+   },
+   {
+    "js": "__g.net.room.code",
+    "save": "code"
+   },
+   {
+    "js": "new Promise(r=>{const i=setInterval(()=>{try{if(window.__g&&(__g.net.room.players.length===2)){clearInterval(i);r('ok __g.net.room.players.length===2')}}catch(e){}},30);setTimeout(()=>{clearInterval(i);r('TIMEOUT __g.net.room.players.length===2 '+document.querySelector('#toast')?.textContent)},30000)})"
+   },
+   {
+    "wait": 0.5
+   },
+   {
+    "on": "[data-a=start]"
+   },
+   {
+    "js": "new Promise(r=>{const i=setInterval(()=>{try{if(window.__g&&(__g.raceT>0.3)){clearInterval(i);r('ok __g.raceT>0.3')}}catch(e){}},30);setTimeout(()=>{clearInterval(i);r('TIMEOUT __g.raceT>0.3 '+document.querySelector('#toast')?.textContent)},22000)})"
+   },
+   {
+    "js": "__g.auto();undefined"
+   },
+   {
+    "wait": 3
+   },
+   {
+    "js": "JSON.stringify([__g.state,__g.drag,'T',+__g.raceT.toFixed(1),__g.me.car.gear,Math.round(__g.me.car.v*3.6),__g.net.room.set.level,__g.racers.map(r=>r.name+':'+(r.o?Math.round(r.o.s)+'/'+r.o.y.toFixed(1):'-')+(r.fin?' fin '+r.fin.time.toFixed(2)+' '+r.fin.clean:''))])"
+   },
+   {
+    "js": "new Promise(r=>{const o=[],i=setInterval(()=>{const q=__g.racers.find(r=>r.remote);if(q&&q.o&&q.o.s>1170&&q.o.s<1184)o.push(q.o.y.toFixed(0)+'^'+q.o.pitch.toFixed(1));if(document.querySelector('.res')){clearInterval(i);r('remote loop '+o.filter((x,k)=>k%12==0).join(' ')+' | '+document.querySelector('.res').innerText.replace(/\\s+/g,' '))}},16);setTimeout(()=>r('NO'),70000)})"
+   },
+   {
+    "wait": 5
+   },
+   {
+    "js": "JSON.stringify([__g.state,__g.drag,'T',+__g.raceT.toFixed(1),__g.me.car.gear,Math.round(__g.me.car.v*3.6),__g.net.room.set.level,__g.racers.map(r=>r.name+':'+(r.o?Math.round(r.o.s)+'/'+r.o.y.toFixed(1):'-')+(r.fin?' fin '+r.fin.time.toFixed(2)+' '+r.fin.clean:''))])"
+   },
+   {
+    "js": "JSON.stringify([__g.state,__g.drag,'T',+__g.raceT.toFixed(1),__g.me.car.gear,Math.round(__g.me.car.v*3.6),__g.net.room.set.level,__g.racers.map(r=>r.name+':'+(r.o?Math.round(r.o.s)+'/'+r.o.y.toFixed(1):'-')+(r.fin?' fin '+r.fin.time.toFixed(2)+' '+r.fin.clean:''))])"
+   },
+   {
+    "js": "document.querySelector('.res')?.innerText.replace(/\\s+/g,' ')"
+   },
+   {
+    "on": "[data-a=exit]"
+   },
+   {
+    "wait": 3
+   },
+   {
+    "js": "__g.state+' '+__g.drag+' '+__g.net.room.phase"
+   }
+  ]
+ },
+ {
+  "name": "drag-B",
+  "url": "about:blank",
+  "steps": [
+   {
+    "need": "code",
+    "goto": "http://touge.localhost:8700/?room="
+   },
+   {
+    "js": "dispatchEvent(new KeyboardEvent('keydown',{code:'KeyZ'}));undefined"
+   },
+   {
+    "js": "new Promise(r=>{const i=setInterval(()=>{try{if(window.__g&&(__g.net.room&&document.querySelector('[data-a=garage]'))){clearInterval(i);r('ok __g.net.room&&document.querySelector([d')}}catch(e){}},30);setTimeout(()=>{clearInterval(i);r('TIMEOUT __g.net.room&&document.querySelector([data-a=garage]) '+document.querySelector('#toast')?.textContent)},40000)})"
+   },
+   {
+    "js": "new Promise(r=>{const i=setInterval(()=>{try{if(window.__g&&(__g.raceT>0.3)){clearInterval(i);r('ok __g.raceT>0.3')}}catch(e){}},30);setTimeout(()=>{clearInterval(i);r('TIMEOUT __g.raceT>0.3 '+document.querySelector('#toast')?.textContent)},22000)})"
+   },
+   {
+    "js": "__g.auto();undefined"
+   },
+   {
+    "wait": 3
+   },
+   {
+    "js": "JSON.stringify([__g.state,__g.drag,'T',+__g.raceT.toFixed(1),__g.me.car.gear,Math.round(__g.me.car.v*3.6),__g.net.room.set.level,__g.racers.map(r=>r.name+':'+(r.o?Math.round(r.o.s)+'/'+r.o.y.toFixed(1):'-')+(r.fin?' fin '+r.fin.time.toFixed(2)+' '+r.fin.clean:''))])"
+   },
+   {
+    "wait": 55
+   },
+   {
+    "js": "JSON.stringify([__g.state,__g.drag,'T',+__g.raceT.toFixed(1),__g.me.car.gear,Math.round(__g.me.car.v*3.6),__g.net.room.set.level,__g.racers.map(r=>r.name+':'+(r.o?Math.round(r.o.s)+'/'+r.o.y.toFixed(1):'-')+(r.fin?' fin '+r.fin.time.toFixed(2)+' '+r.fin.clean:''))])"
+   },
+   {
+    "js": "JSON.stringify([__g.state,__g.drag,'T',+__g.raceT.toFixed(1),__g.me.car.gear,Math.round(__g.me.car.v*3.6),__g.net.room.set.level,__g.racers.map(r=>r.name+':'+(r.o?Math.round(r.o.s)+'/'+r.o.y.toFixed(1):'-')+(r.fin?' fin '+r.fin.time.toFixed(2)+' '+r.fin.clean:''))])"
+   },
+   {
+    "js": "document.querySelector('.res')?.innerText.replace(/\\s+/g,' ')"
+   },
+   {
+    "on": "[data-a=exit]"
+   },
+   {
+    "wait": 3
+   },
+   {
+    "js": "__g.state+' '+__g.drag+' '+__g.net.room.phase"
+   }
+  ]
+ }
+]

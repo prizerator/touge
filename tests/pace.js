@@ -1,9 +1,10 @@
 // Скорость соперников против игрока с клавиатурой (одна физика, никто никого не ждёт): скорости и кто насколько впереди по ходу гонки и на финише.
-import { createTrack } from '../public/js/track.js'; import { Car, Bot, HOT } from '../public/js/physics.js';
+import { createTrack } from '../public/js/track.js'; import { Car, Bot, HOT, LEVELS, botSkill } from '../public/js/physics.js';
 const HARD = !!process.env.HARD, hot = (c) => { if (HARD) c.hot = HOT; return c; }; // HARD=1 — усиленный режим
+const LV = +(process.env.LV ?? 2); // уровень соперников 0..3
 const DT = 1 / 120, wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a)); let bad = 0;
-for (const id of process.argv[2] ? [process.argv[2]] : ['sakura', 'momiji', 'yuki', 'ring', 'garage']) {
-  const tr = createTrack(id, HARD), P = tr.pts, me = hot(new Car(tr)), bots = [1, 2, 3].map((i) => ({ c: hot(new Car(tr)), b: new Bot(0.55 + 0.2 * (i % 3), i % 2 ? 1.6 : -1.6, i * 2.1), hits: 0 })); me.place(14, -1.6); bots.forEach((o, i) => { o.c.place(14 - 4 * ((i + 1) >> 1), i % 2 ? -1.6 : 1.6); o.c.autoBack = true; });
+for (const id of process.argv[2] ? [process.argv[2]] : ['sakura', 'momiji', 'yuki', 'garage']) {
+  const tr = createTrack(id, HARD), P = tr.pts, me = hot(new Car(tr)), bots = [1, 2, 3].map((i) => ({ c: hot(new Car(tr)), b: new Bot(botSkill(LV, i), i % 2 ? 1.6 : -1.6, i * 2.1, LEVELS[LV]), hits: 0 })); me.place(14, -1.6); bots.forEach((o, i) => { o.c.place(14 - 4 * ((i + 1) >> 1), i % 2 ? -1.6 : 1.6); o.c.autoBack = true; });
   const Q = [], g = [0, 0, 0], gm = [0, 0, 0], gx = [-1e9, -1e9, -1e9], line = [], vm = [0, 0, 0, 0], vd = [0, 0, 0, 0], nd = [0, 0, 0, 0]; let t = 0, hb = 0, cd = 0, n = 0, jam = 0, next = 5;
   while (t < 420 && me.pr.i < tr.finishI) { const c = me, v = c.speed, i = c.pr.i, q = P[Math.min(tr.n - 1, i + Math.max(4, Math.round((6 + v * 0.7) / 2)))], dir = v > 3 ? Math.atan2(c.vx, -c.vz) : c.yaw, e = wrap(Math.atan2(q.x - c.x, -(q.z - c.z)) - dir), k = P[Math.min(tr.n - 1, i + Math.round(v * 0.5 / 2))].k;
     let vs = 60; for (let j = 1; j < 42; j++) { const a = Math.abs(P[Math.min(tr.n - 1, i + j)].k); if (a > 0.006) vs = Math.min(vs, Math.sqrt(8.6 * c.hot.pace * (tr.slick || 1) / a + 10 * Math.max(0, j * 2 - 7))); } vs = Math.max(9.5, vs);

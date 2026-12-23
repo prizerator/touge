@@ -1,7 +1,7 @@
 // Удар о стену и отбойник: машина не должна подпрыгивать, крутиться и телепортироваться.
 import { createTrack, TRACKS } from '../public/js/track.js'; import { Car } from '../public/js/physics.js';
 let bad = 0; const DT = 1 / 120, W = {};
-for (const id in TRACKS) { const tr = createTrack(id);
+for (const id in TRACKS) if (id !== 'drag') { const tr = createTrack(id);
   for (const type of ['wall', 'rail', 'end']) for (const kmh of [30, 60, 90]) for (const ang of [0.2, 0.6, 1.2, 1.57]) for (const thr of [0, 1]) {
     let i0 = -1, sd = 1; for (let i = 60; i < tr.n - 80 && i0 < 0; i++) for (const s of [1, -1]) { const p = tr.pts[i]; if (type === 'end' ? p.side[s] !== 'rail' && tr.pts[i + 1].side[s] === 'rail' && tr.pts[i + 4].side[s] === 'rail' : [0, 4, 8, 12, 16].every((q) => tr.pts[i + q].side[s] === type)) { i0 = i; sd = s; break; } } if (i0 < 0) continue;
     for (const r of tr.rails) r.broken = false; const c = new Car(tr), v = kmh / 3.6, p = tr.pts[i0]; if (type === 'end') { c.place(i0 - 4, sd * (p.hw + 1.1)); } else c.place(i0, sd * (p.hw - 2.6)); c.yaw += type === 'end' ? 0 : sd * ang; c.vx = Math.sin(c.yaw) * v; c.vz = -Math.cos(c.yaw) * v;

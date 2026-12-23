@@ -237,9 +237,16 @@ export class Score {
 }
 
 // Автопилот: соперники-боты и тесты. grip — смелость в поворотах, top — предел на прямых, turn — насколько выкручивает руль в заносе
-export const BOT = { grip: 8.5, top: 34, turn: 0.75, mad: 0.634, madTop: 26 };
+// уровни соперников: grip/top/turn — обычная гонка, mad/madTop — усиленный режим (автору понравился темп уровня 2), sk — насколько ровно едут
+export const LEVELS = [
+  { name: 'Rookie', grip: 6.8, top: 30, turn: 0.75, mad: 5.39 / 6.8 * 0.8, madTop: 23, sk: 0.45, up: 0.2 },
+  { name: 'Street', grip: 8.5, top: 34, turn: 0.75, mad: 0.57, madTop: 24.5, sk: 0.55, up: 0.2 },
+  { name: 'Pro', grip: 11, top: 38, turn: 0.4, mad: 5.39 / 11, madTop: 26, sk: 0.7, up: 0.14 },
+  { name: 'Legend', grip: 13, top: 44, turn: 0.35, mad: 6.6 / 13, madTop: 31, sk: 0.86, up: 0.07 }];
+export const BOT = { ...LEVELS[2] };
+export const botSkill = (lv, i) => LEVELS[lv].sk + LEVELS[lv].up * (i % 3);
 export class Bot {
-  constructor(skill = 0.8, lane = 0, seed = 1) { this.sk = skill; this.lane = lane; this.seed = seed; this.hbT = 0; this.cd = 0; this.t = 0; this.inp = { steer: 0, thr: 0, brk: 0, hb: false }; }
+  constructor(skill = 0.8, lane = 0, seed = 1, B = BOT) { this.B = B; this.sk = skill; this.lane = lane; this.seed = seed; this.hbT = 0; this.cd = 0; this.t = 0; this.inp = { steer: 0, thr: 0, brk: 0, hb: false }; }
   think(dt, c) {
     c.autoBack = true;
     const tr = c.track, v = c.speed, i = c.pr.i, P = tr.pts, inp = this.inp; this.t += dt; this.cd -= dt; this.hbT -= dt;
@@ -247,7 +254,7 @@ export class Bot {
     // усиленный режим: рядом живой игрок — подрезает, прижимает и толкает, потом отпускает на пару секунд
     const f = this.foe; this.ramT = (this.ramT || 0) + dt; if (this.ramT > 5.5) this.ramT = 0; const ram = f && !wk && this.ramT < 4 && f.ds > -16 && f.ds < 18 ? clamp(f.lat + (Math.abs(f.ds) < 5 ? Math.sign(f.lat - c.pr.lat) * 2.5 : 0), -c.pr.hw + 1.9, c.pr.hw - 1.9) : null; if (ram !== null) lane = ram;
     const tx = q.x + q.rx * lane - c.x, tz = q.z + q.rz * lane - c.z, dir = v > 3 ? Math.atan2(c.vx, -c.vz) : c.yaw, err = wrap(Math.atan2(tx, -tz) - dir);
-    const hot = c.hot, B = BOT; // темп свой и постоянный: никого не ждёт и не догоняет
+    const hot = c.hot, B = this.B; // темп свой и постоянный: никого не ждёт и не догоняет
     let vmax = 60; for (let j = 0; j < 45; j++) { const p = P[Math.min(tr.n - 1, i + j)], k = Math.abs(p.k); if (k > 0.004) { const vc = Math.sqrt(B.grip * hot.pull * (hot.pow > 1 ? B.mad : 1) * (tr.slick || 1) * (0.3 + 0.7 * this.sk) * (1 - 0.2 * c.wet) / k); vmax = Math.min(vmax, Math.sqrt(vc * vc + 2 * 6 * Math.max(0, j * 2 - 6))); } } vmax = Math.min(vmax, (hot.pow > 1 ? B.madTop : B.top) * hot.top * (0.75 + 0.25 * this.sk)) * (ram !== null && f.ds > 2 ? 1.12 : 1);
     const kn = P[Math.min(tr.n - 1, i + Math.round(v * 0.22))].k, at = (m) => P[Math.min(tr.n - 1, i + Math.round(m / 2))].k;
     if (c.d > 0.3) { const want = clamp(err * 1.5 + kn * 13, -1, 1); inp.steer = want; if (Math.abs(kn) > 0.012) inp.thr = 1; } else inp.steer = clamp(err * 3.2, -1, 1);
