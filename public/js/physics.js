@@ -141,7 +141,7 @@ export class Car {
     this.gap = Math.max(0, -far); const was = this.pen0; this.pen0 = pen; if (pen > 3) return;
     const nx = pr.rx * sd * back, nz = pr.rz * sd * back, S = Math.sin(this.yaw), C = Math.cos(this.yaw); let im = 0, touch = false;
     if (pen > 0) im = Math.max(0, this.vx * nx + this.vz * nz);
-    if (rail && back > 0 && im > 11.5) { rail.broken = true; this.hitT = 1.5; this.hurt(cx > 0 ? 'f' : 'r', 0.3, Math.sign(cy) * Math.min(1, 1.6 * Math.abs(c))); this.vx *= 0.72; this.vz *= 0.72; this.events.push({ k: 'rail', id: rail.id, vx: this.vx, vz: this.vz, v: im }); return; }
+    if (rail && back > 0 && im > 11.5 && !this.soft) { rail.broken = true; this.hitT = 1.5; this.hurt(cx > 0 ? 'f' : 'r', 0.3, Math.sign(cy) * Math.min(1, 1.6 * Math.abs(c))); this.vx *= 0.72; this.vz *= 0.72; this.events.push({ k: 'rail', id: rail.id, vx: this.vx, vz: this.vz, v: im }); return; }
     // наехал на торец: теряет скорость и плавно соскальзывает вбок, без рывка и прыжка
     if (was <= 0 && pen > 0.45) { const v = this.speed; if (v > 4) { this.vx *= 0.7; this.vz *= 0.7; this.hitT = 1.5; this.events.push({ k: 'hit', v: Math.min(9, v * 0.4) }); this.hurt('f', Math.min(0.12, v * 0.004), Math.sign(cy)); } }
     // касание: каждый угол у стены не даёт двигаться в неё (с учётом вращения), поэтому машина скользит вдоль, а не бьётся о стену каждый кадр
@@ -213,6 +213,7 @@ export class Score {
   constructor() { this.total = 0; this.cur = 0; this.mult = 1; this.t = 0; this.best = 0; this.hold = 0; this.close = 0; this.last = null; }
   update(dt, c) {
     const a = Math.abs(c.beta), v = c.speed; this.last = null;
+    if (c.soft && (c.tumble || c.hitNow)) { const g = Math.round(this.cur * this.mult); this.flush(); this.hold = this.near = this.nearT = 0; if (g > 40) this.last = { got: g }; return; } // спокойный режим: задел борт — очки остаются
     if (c.tumble || c.hitNow) { if (this.cur > 50) this.last = { lost: Math.round(this.cur * this.mult) }; this.cur = 0; this.mult = 1; this.t = 0; this.hold = 0; this.near = this.nearT = 0; return; }
     const on = c.grounded && !c.off && c.d > 0.4 && a > 0.2 && v > 7;
     if (on && c.limiting) this.cur += dt * 60; // бахать в заносе выгодно, но он сбивается

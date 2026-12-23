@@ -32,6 +32,7 @@ const PINS = 5;
 export class Items {
   // hit(r, kind): что делать, когда попали в свою машину; fx: искры и брызги
   constructor(scene, track) {
+    this.all = []; { const add = scene.add.bind(scene); scene = { add: (...a) => { this.all.push(...a); return add(...a); } }; }
     const g = geos(), T = track, inst = (geo, n, m = mat()) => { const q = new THREE.InstancedMesh(geo, m, Math.max(1, n)); q.count = n; q.frustumCulled = false; q.castShadow = true; q.receiveShadow = true; scene.add(q); return q; };
     this.track = T; this.scene = scene; this.t = 0; this.flying = []; this.spills = []; this.cones = []; this.boards = []; this.digs = [];
     for (const w of T.works) {
@@ -45,6 +46,8 @@ export class Items {
     this.mTop = {}; for (const k of KIND) { this.mTop[k] = inst(g[TOP[k][0]], T.boxes.length, mat({ emissive: '#33291f' })); } this.mRing = inst(new THREE.RingGeometry(0.75, 0.95, 28).rotateX(-Math.PI / 2), T.boxes.length, new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.85, depthWrite: false })); this.mRing.castShadow = false;
     this.mBowl = inst(g.wok, 4); this.mSpill = inst(g.broth, 8); this.mSpill.castShadow = false; this.mStick = inst(g.pin, 6 * PINS); this.pins = []; this.mRoll = inst(g.sushi, 6); this.mNori = inst(g.nori, 6 * ROLL / 2); this.mNori.castShadow = false; this.rolls = []; this.reset();
   }
+  // спокойный режим: дорога чистая — ни ремонта, ни коробок
+  calm(on) { const T = this.track; this.works ??= T.works; T.works = on ? [] : this.works; for (const o of this.all) o.visible = !on; }
   reset() {
     this.flying.length = 0; this.rolls.length = 0; this.pins.length = 0; this.spills.length = 0; this.off = this.track.boxes.map(() => 0);
     for (const L of [this.cones, this.boards]) for (const o of L) Object.assign(o, { x: o.x0, y: o.y0, z: o.z0, vx: 0, vy: 0, vz: 0, rx: 0, rz: 0, wx: 0, wz: 0, hit: false, still: true });

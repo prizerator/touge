@@ -5,7 +5,7 @@ export const str = (s, n) => String(s ?? '').replace(/[<>&"]/g, '').slice(0, n);
 const TR = ['sakura', 'momiji', 'yuki', 'ring', 'garage'], TM = ['day', 'sunset', 'night', 'dawn'], WE = ['clear', 'rain', 'fog', 'snow', 'storm'];
 export const WHERE = ['', 'room', 'garage', 'race', 'results'];
 const pick = (v, a) => (a.includes(v) ? v : a[0]);
-export const cleanSet = (s = {}) => ({ track: pick(s.track, TR), time: pick(s.time, TM), weather: pick(s.weather, WE), bots: Math.max(0, Math.min(3, s.bots | 0)) });
+export const cleanSet = (s = {}) => ({ track: pick(s.track, TR), time: pick(s.time, TM), weather: pick(s.weather, WE), bots: Math.max(0, Math.min(3, s.bots | 0)), mode: pick(s.mode, ['race', 'chill']) });
 export const cleanCfg = (c) => { const o = {}; if (c && typeof c === 'object') for (const k of Object.keys(c).slice(0, 24)) { const v = c[k]; if (typeof v === 'number' || typeof v === 'boolean') o[str(k, 12)] = v; else if (typeof v === 'string') o[str(k, 12)] = str(v, 24); } return o; };
 // only — код единственной комнаты (хозяин в браузере); out(строка, тип) — как отправить этому игроку
 export function makeHub(only = '') {
@@ -45,7 +45,7 @@ export function makeHub(only = '') {
         case 's': if (room && Array.isArray(m.d) && m.d.length <= 24 && m.d.every(Number.isFinite)) cast(room, { t: 's', id: c.id, d: m.d }, c); break;
         case 'ev': if (room) cast(room, { t: 'ev', id: c.id, k: str(m.k, 8), a: +m.a || 0, b: +m.b || 0, c: +m.c || 0 }, c); break;
         case 'fin': if (room && room.phase === 'race' && !c.res) { c.res = { time: +m.time || 0, score: +m.score || 0, clean: Math.max(0, Math.min(800, +m.clean || 0)), falls: m.falls | 0, best: +m.best || 0, dnf: !!m.dnf }; cast(room, info(room)); endCheck(room);
-          if (!room.timer) room.timer = setTimeout(() => { room.timer = null; if (room.phase !== 'race') return; for (const x of room.cs) if (x.racing && !x.res) x.res = { time: 0, score: 0, falls: 0, best: 0, dnf: true }; endCheck(room); }, 90000); } break;
+          if (!room.timer && room.set.mode !== 'chill') room.timer = setTimeout(() => { room.timer = null; if (room.phase !== 'race') return; for (const x of room.cs) if (x.racing && !x.res) x.res = { time: 0, score: 0, falls: 0, best: 0, dnf: true }; endCheck(room); }, 90000); } break;
       }
     } };
   } };

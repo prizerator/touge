@@ -1,0 +1,124 @@
+[
+ {
+  "name": "chill-A",
+  "url": "http://touge.localhost:8700/?track=sakura&time=day&bots=0&mode=chill",
+  "steps": [
+   {
+    "js": "new Promise(r=>{const i=setInterval(()=>{try{if(window.__g&&(document.querySelector('[data-a=host]'))){clearInterval(i);r('ok document.querySelector([data-a=host])')}}catch(e){}},30);setTimeout(()=>{clearInterval(i);r('TIMEOUT document.querySelector([data-a=host]) '+document.querySelector('#toast')?.textContent)},30000)})"
+   },
+   {
+    "js": "dispatchEvent(new KeyboardEvent('keydown',{code:'KeyZ'}));undefined"
+   },
+   {
+    "on": "[data-a=host]"
+   },
+   {
+    "js": "new Promise(r=>{const i=setInterval(()=>{try{if(window.__g&&(__g.net.room)){clearInterval(i);r('ok __g.net.room')}}catch(e){}},30);setTimeout(()=>{clearInterval(i);r('TIMEOUT __g.net.room '+document.querySelector('#toast')?.textContent)},30000)})"
+   },
+   {
+    "js": "__g.net.room.code",
+    "save": "code"
+   },
+   {
+    "js": "new Promise(r=>{const i=setInterval(()=>{try{if(window.__g&&(__g.net.room.players.length===2)){clearInterval(i);r('ok __g.net.room.players.length===2')}}catch(e){}},30);setTimeout(()=>{clearInterval(i);r('TIMEOUT __g.net.room.players.length===2 '+document.querySelector('#toast')?.textContent)},30000)})"
+   },
+   {
+    "wait": 0.5
+   },
+   {
+    "on": "[data-a=start]"
+   },
+   {
+    "js": "new Promise(r=>{const i=setInterval(()=>{try{if(window.__g&&(__g.raceT>0.3)){clearInterval(i);r('ok __g.raceT>0.3')}}catch(e){}},30);setTimeout(()=>{clearInterval(i);r('TIMEOUT __g.raceT>0.3 '+document.querySelector('#toast')?.textContent)},22000)})"
+   },
+   {
+    "js": "__g.auto();undefined"
+   },
+   {
+    "wait": 3
+   },
+   {
+    "js": "JSON.stringify([__g.chill,__g.state,'T',+__g.raceT.toFixed(1),document.querySelector('#hud').className,'items',__g.items.all.some(o=>o.visible),__g.racers.map(r=>r.name+':'+(r.o?Math.round(r.o.s):'-'))])"
+   },
+   {
+    "js": "__g.me.car.place(__g.track.finishI-14,0);__g.me.car.vx=__g.me.car.pr.p.fx*14;__g.me.car.vz=__g.me.car.pr.p.fz*14;undefined"
+   },
+   {
+    "wait": 5
+   },
+   {
+    "js": "JSON.stringify([__g.chill,__g.state,'T',+__g.raceT.toFixed(1),document.querySelector('#hud').className,'items',__g.items.all.some(o=>o.visible),__g.racers.map(r=>r.name+':'+(r.o?Math.round(r.o.s):'-'))])"
+   },
+   {
+    "js": "dispatchEvent(new KeyboardEvent('keydown',{code:'Escape'}));dispatchEvent(new KeyboardEvent('keyup',{code:'Escape'}));undefined"
+   },
+   {
+    "wait": 0.6
+   },
+   {
+    "on": "[data-a=exit]"
+   },
+   {
+    "wait": 3
+   },
+   {
+    "js": "'A '+__g.state+' '+__g.chill+' '+document.querySelector('#menu').innerText.replace(/\\s+/g,' ').slice(0,150)"
+   },
+   {
+    "wait": 6
+   },
+   {
+    "js": "'A2 '+__g.net.room.phase"
+   }
+  ]
+ },
+ {
+  "name": "chill-B",
+  "url": "about:blank",
+  "steps": [
+   {
+    "need": "code",
+    "goto": "http://touge.localhost:8700/?room="
+   },
+   {
+    "js": "dispatchEvent(new KeyboardEvent('keydown',{code:'KeyZ'}));undefined"
+   },
+   {
+    "js": "new Promise(r=>{const i=setInterval(()=>{try{if(window.__g&&(__g.net.room&&document.querySelector('[data-a=garage]'))){clearInterval(i);r('ok __g.net.room&&document.querySelector([d')}}catch(e){}},30);setTimeout(()=>{clearInterval(i);r('TIMEOUT __g.net.room&&document.querySelector([data-a=garage]) '+document.querySelector('#toast')?.textContent)},40000)})"
+   },
+   {
+    "js": "new Promise(r=>{const i=setInterval(()=>{try{if(window.__g&&(__g.raceT>0.3)){clearInterval(i);r('ok __g.raceT>0.3')}}catch(e){}},30);setTimeout(()=>{clearInterval(i);r('TIMEOUT __g.raceT>0.3 '+document.querySelector('#toast')?.textContent)},22000)})"
+   },
+   {
+    "js": "__g.auto();undefined"
+   },
+   {
+    "wait": 3
+   },
+   {
+    "js": "JSON.stringify([__g.chill,__g.state,'T',+__g.raceT.toFixed(1),document.querySelector('#hud').className,'items',__g.items.all.some(o=>o.visible),__g.racers.map(r=>r.name+':'+(r.o?Math.round(r.o.s):'-'))])"
+   },
+   {
+    "wait": 10
+   },
+   {
+    "js": "JSON.stringify([__g.chill,__g.state,'T',+__g.raceT.toFixed(1),document.querySelector('#hud').className,'items',__g.items.all.some(o=>o.visible),__g.racers.map(r=>r.name+':'+(r.o?Math.round(r.o.s):'-'))])"
+   },
+   {
+    "js": "dispatchEvent(new KeyboardEvent('keydown',{code:'Escape'}));dispatchEvent(new KeyboardEvent('keyup',{code:'Escape'}));undefined"
+   },
+   {
+    "wait": 0.6
+   },
+   {
+    "on": "[data-a=exit]"
+   },
+   {
+    "wait": 3
+   },
+   {
+    "js": "'B '+__g.state+' '+__g.net.room.phase+' '+__g.net.room.set.mode"
+   }
+  ]
+ }
+]

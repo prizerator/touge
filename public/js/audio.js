@@ -50,6 +50,7 @@ export const snd = {
   pick() { if (!ctx) return; tone(660, 0.09, 0.22, 'triangle', 990); setTimeout(() => tone(1180, 0.16, 0.22, 'triangle', 1560), 80); },
   // дверной «динь-дон»: кто-то вошёл; ниже и тише — вышел
   join() { [[784, 0], [1175, 0.13], [1568, 0.26]].forEach(([f, t]) => { tone(f, 0.55, 0.3, 'sine', 0, sfx, t); tone(f * 2, 0.3, 0.09, 'triangle', 0, sfx, t); }); }, left() { tone(660, 0.3, 0.2, 'sine', 0, sfx, 0); tone(440, 0.45, 0.2, 'sine', 0, sfx, 0.14); },
+  chime() { [[1047, 0], [1319, 0.09], [1568, 0.18], [2093, 0.3]].forEach(([f, t]) => { tone(f, 1.1, 0.1, 'sine', 0, sfx, t); tone(f * 2.01, 0.5, 0.025, 'sine', 0, sfx, t); }); },
   toss() { if (!ctx) return; burst(900, 0.8, 0.28, 0.3, 'bandpass', 2600); },
   splat(g = 1) { if (!ctx || g < 0.02 || play('splat', 0.9 * g, 0.92 + Math.random() * 0.16)) return; burst(700, 0.6, 0.22, 0.8 * g, 'lowpass', 140); burst(2200, 1, 0.12, 0.3 * g); },
   stab() { if (!ctx) return; tone(900, 0.07, 0.3, 'square', 180); burst(3800, 0.7, 1.1, 0.5, 'bandpass', 900); tone(120, 0.18, 0.4, 'sine', 50); },
@@ -78,7 +79,10 @@ const held = { menu: false, race: false }; export const isHeld = () => held[menu
 let was = 0.55; export function musicOnOff() { if (vol.mute || !vol.music) { vol.mute = false; if (!vol.music) vol.music = was; } else { was = vol.music; vol.music = 0; } applyVol(); }
 // заезд: каждый раз другая песня; колода перемешана и помнится между заходами, поэтому подряд не повторяется
 let ri = 0, rmiss = 0; const deck = { q: [], h: [] }; try { Object.assign(deck, JSON.parse(localStorage.touge_deck || '{}')); } catch { /* новая колода */ }
+// спокойный режим: свои неспешные песни и свой счёт повторов
+const CALM = [3, 5, 6, 7]; let calm = false, cq = []; export const calmMusic = (on) => { calm = !!on; };
 export function raceTrack(d = 1) {
+  if (calm) { if (!cq.length) { cq = CALM.slice().sort(() => Math.random() - 0.5); if (cq[0] === ri) cq.push(cq.shift()); } ri = cq.shift(); } else
   if (d === -1 && deck.h.length > 1) { deck.q.unshift(deck.h.pop()); ri = deck.h[deck.h.length - 1]; } else { if (!deck.q.length) { deck.q = MENU.map((_, i) => i).slice(1); for (let i = deck.q.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [deck.q[i], deck.q[j]] = [deck.q[j], deck.q[i]]; } if (deck.q[0] === deck.h[deck.h.length - 1]) deck.q.push(deck.q.shift()); } ri = deck.q.shift(); deck.h.push(ri); deck.h = deck.h.slice(-8); }
   try { localStorage.touge_deck = JSON.stringify(deck); } catch { /* без памяти */ } if (!ctx) return;
   if (!TK.race) { const el = new Audio(), g = N('Gain', { gain: 0 }); ctx.createMediaElementSource(el).connect(g).connect(mus); el.onended = () => { if (!menuOn) raceTrack(); }; el.onplaying = () => { rmiss = 0; }; el.onerror = () => { if (!menuOn && ++rmiss < 4) raceTrack(); }; TK.race = { el, g, v: 0.62 }; }

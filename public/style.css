@@ -159,3 +159,11 @@ details{margin:18px 5px 0;font-size:18px}summary{cursor:pointer;color:var(--sun)
 /* подсказка на стоячем телефоне: слева под списком гонщиков, машину не закрывает */
 @media(orientation:portrait){.touch #hint{left:12px;transform:skewX(-6deg);white-space:normal;width:min(44vw,200px);top:236px;bottom:auto;font-size:15px;line-height:1.25;padding:7px 14px 8px;border-left-width:6px}}
 .touch #shout div{translate:-50% 44px}
+/* == выбор режима и Chill Vibe == */
+.mds{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:0 5px 16px}.md{display:grid;gap:3px;text-align:left;padding:11px 16px 13px;transform:skewX(-10deg);border-top:6px solid transparent;color:#fffaf0;opacity:.6;transition:opacity .15s}.md em{font:normal 17px/1 Dela;opacity:.9}.md b{font:italic 24px/1.05 Dela;white-space:nowrap}.md small{font-size:14px;line-height:1.2;font-weight:500}.md.race{background:linear-gradient(120deg,#d81f3f,#ff7a2e)}.md.chill{background:linear-gradient(120deg,#20205e,#7a4fc0 70%,#e58ac0)}.md.sel{opacity:1;border-top-color:var(--paper)}.md:hover:not(:disabled){opacity:1}
+#hud.chill :is(#place,#bh,#board,#clock,#lap,#speedo,#item,#revk,#dmg,#prog,#map,#gift,#lines),#hud.chill #touch :is([data-k=v],[data-k=i]),#hud.chill #guide [data-g=v]{display:none!important}
+#hud.chill #total{opacity:.85}#hud.chill #drift{scale:.8}#pop .cv{animation-duration:1.5s}#pop .cv b{color:#ffd9ee;-webkit-text-stroke-color:#4a2a7a}#pop .cv span{-webkit-text-stroke-color:#4a2a7a}
+#count b.vibe{font-size:min(84px,13vw);color:#ffe3f2;-webkit-text-stroke:12px #3a2468;paint-order:stroke fill;animation:vibe 3.4s both;text-align:center}#count b.vibe small{display:block;font-size:.4em;margin-top:.5em;-webkit-text-stroke-width:8px}@keyframes vibe{0%{opacity:0;transform:translateY(18px)}22%,68%{opacity:1;transform:none}100%{opacity:0;transform:translateY(-14px)}}
+@media(max-width:820px),(max-height:600px){.md{padding:9px 12px 11px}.md b{font-size:19px}.md small{font-size:13px}.mds{margin-bottom:10px}}
+@media(orientation:portrait){.touch #drift{left:27%;top:40%;scale:.8}#hud.chill #drift{left:50%;top:14%}}
+#hud.chill #guide b{display:none}
