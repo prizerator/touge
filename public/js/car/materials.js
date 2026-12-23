@@ -151,8 +151,8 @@ export function flameMat(U) {
   return new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { uFlame: U.uFlame, uFlameC: U.uFlameC, uTime: U.uTime },
     vertexShader: `attribute vec4 aC; uniform float uFlame; uniform float uTime; varying vec2 vU; varying float vK; varying float vS;
     void main(){ vK=aC.z; vS=aC.w; vU=aC.xy; float fl=.86+.14*sin(uTime*71.+vS*4.)+.1*sin(uTime*43.+vS*9.); vec4 mv=modelViewMatrix*vec4(position,1.); vec3 ax=normalize((modelViewMatrix*vec4(0.,.06,1.,0.)).xyz); float fc=abs(dot(normalize(-mv.xyz),ax));
-      if(vK<.5){ vec3 sd=normalize(cross(ax,normalize(-mv.xyz)+vec3(1e-4))); float L=(.25+.95*uFlame)*fl; mv.xyz+=ax*(aC.x*L-.05)+sd*aC.y*(.13+.09*uFlame); vU.x=aC.x; }
-      else { mv.xyz+=normalize(-mv.xyz)*.12+ax*(vK>1.5?.1:.06); mv.xy+=aC.xy*(vK>1.5?.75:.34*mix(.4,1.,smoothstep(.3,1.,fc)))*(.35+.65*uFlame)*fl; }
+      if(vK<.5){ vec3 sd=normalize(cross(ax,normalize(-mv.xyz)+vec3(1e-4))); float L=(.25+.95*uFlame)*fl; mv.xyz+=ax*(aC.x*L-.05)+sd*aC.y*(.13+.09*uFlame+.12*max(0.,uFlame-1.)); vU.x=aC.x; }
+      else { mv.xyz+=normalize(-mv.xyz)*.12+ax*(vK>1.5?.1:.06); mv.xy+=aC.xy*(vK>1.5?.75:.34*mix(.4,1.,smoothstep(.3,1.,fc)))*(.35+.65*uFlame+(vK>1.5?.1:.45)*max(0.,uFlame-1.))*fl; }
       gl_Position=projectionMatrix*mv; { vec4 q=projectionMatrix*vec4(mv.xyz*(1.-(vK>1.5?1.1:vK>.5?.35:.12)*smoothstep(-.1,.3,dot(normalize(-mv.xyz),ax))/max(2.,length(mv.xyz))),1.); gl_Position.z=q.z/q.w*gl_Position.w; } if(uFlame<.02) gl_Position=vec4(2.,2.,2.,1.); }`,
     fragmentShader: `varying vec2 vU; varying float vK; varying float vS; uniform float uFlame; uniform float uTime; uniform vec3 uFlameC;
     float h2(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5); } float ns(vec2 x){ vec2 i=floor(x),f=fract(x); f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y); }
@@ -160,6 +160,6 @@ export function flameMat(U) {
       if(vK<.5){ float n=ns(vec2(vU.x*5.-uTime*22.,vU.y*2.5+vS*7.))-.5, y=abs(vU.y+n*.55*vU.x); float w=sqrt(clamp(vU.x*9.,0.,1.))*pow(max(0.,1.-vU.x),.75)*(.92+n*.5); float d=y/max(w,.001);
         a=step(d,1.); c=mix(edge,mid,step(d,.68)); c=mix(c,core,step(d,.40)*step(vU.x,.62+n*.3)); c=mix(c,vec3(.35,.62,1.),step(vU.x,.10)*step(.35,d)); gl_FragColor=vec4(c*a,a*.82); }
       else if(vK<1.5){ float r=length(vU), t=atan(vU.y,vU.x); float k=ns(vec2(cos(t)*2.6+uTime*19.,sin(t)*2.6+vS*5.)); float sp=.52+.34*pow(abs(sin(t*3.5+floor(uTime*24.)*1.7+vS)),3.)*k*1.6+.16*k+.12*sin(t); float d=r/max(sp,.05); a=step(d,1.); c=mix(edge,mid,step(d,.72)); c=mix(c,core,step(d,.42)); gl_FragColor=vec4(c*a,a*.85); }
-      else { float r=length(vU); float g=pow(max(0.,1.-r),2.2)*uFlame; gl_FragColor=vec4(edge*g*.75,0.); }
+      else { float r=length(vU); float g=pow(max(0.,1.-r),2.2)*min(uFlame,1.5); gl_FragColor=vec4(edge*g*.75,0.); }
       ${END}}` });
 }

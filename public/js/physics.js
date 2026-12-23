@@ -19,7 +19,7 @@ export class Car {
   constructor(track, stats = {}) {
     this.track = track; this.wet = 0; this.hot = COOL; this.setStats(stats); this.dmg = { f: 0, r: 0, l: 0, rt: 0, fs: 0, rs: 0 }; this.events = []; this.falls = 0; this.place(track.startI, 0);
   }
-  setStats(s) { const q = (v) => ((v || 3) - 3) / 2; this.pw = 1 + 0.10 * q(s.power); this.gr = 1 + 0.06 * q(s.grip); this.ms = 1 - 0.05 * q(s.weight); this.dr = 1 + 0.1 * q(s.drift); this.setSetup({}); }
+  setStats(s) { const q = (v) => ((v || 3) - 3) / 2; this.pw = 1 + 0.10 * q(s.power); this.gr = 1 + 0.06 * q(s.grip); this.ms = 1 - 0.05 * q(s.weight); this.ez = this.ez || 1; this.dr = 1 + 0.1 * q(s.drift); this.setSetup({}); }
   // настройка в гараже: у каждого выбора есть плюс и минус
   setSetup(c) {
     this.sAcc = { torque: 1.1, top: 0.94 }[c.gearbox] || 1; this.sTop = { torque: 0.92, top: 1.09 }[c.gearbox] || 1;
@@ -61,8 +61,8 @@ export class Car {
     let ax = 0, az = 0, rAcc = 0, spin = Math.max(0, vf);
     this.braking = false;
     if (this.grounded) {
-      let Fx = 0; const P = T.accel * this.hot.pow * this.sAcc * this.pw * this.ms * (1 - 0.4 * dT) * (off ? 0.75 : 1);
-      if (inp.thr > 0) Fx += inp.thr * (this.limiting ? 0.45 : 1) * P * Math.max(0, 1 - (Math.max(0, vf) / (T.topV * this.hot.top * this.sTop * (this.boost > 0 ? 1.22 : 1) * (1 - 0.18 * dT))) ** 2) * (1 - 0.16 * d) * (this.cap ? clamp((this.cap - v) * 0.35, 0, 1) : 1); if (this.cap && v > this.cap) Fx -= (v - this.cap) * 0.9; // cap — потолок спокойной поездки
+      let Fx = 0; const P = T.accel * this.hot.pow * this.sAcc * this.pw * this.ms * this.ez ** 2 * (1 - 0.4 * dT) * (off ? 0.75 : 1);
+      if (inp.thr > 0) Fx += inp.thr * (this.limiting ? 0.45 : 1) * P * Math.max(0, 1 - (Math.max(0, vf) / (T.topV * this.hot.top * this.sTop * this.ez * (this.boost > 0 ? 1.22 : 1) * (1 - 0.18 * dT))) ** 2) * (1 - 0.16 * d) * (this.cap ? clamp((this.cap - v) * 0.35, 0, 1) : 1); if (this.cap && v > this.cap) Fx -= (v - this.cap) * 0.9; // cap — потолок спокойной поездки
       if (this.boost > 0 && !inp.brk) Fx += 7.5 * Math.min(1, this.boost * 3) * Math.max(0, 1 - vf / 62);
       if (this.sticky > 0) Fx -= Math.max(0, vf - 8) * 0.55; if (this.flat > 0) Fx -= vf * 0.16; // нори на колёсах; пробитые шины
       if (inp.brk > 0) { if (vf > 0.7) { Fx -= inp.brk * T.brake * surf * (1 - 0.45 * d); this.braking = true; } else if (vf > -9) Fx -= inp.brk * 4.5; }
@@ -86,7 +86,7 @@ export class Car {
         const aw = Math.abs(this.wb), grow = pl && st * this.wb <= 0 && Math.abs(want) > aw, br = T.betaRate * this.hot.quick * this.sYaw * (st * this.wb > 0 ? 1.5 : pl && !st && inp.thr > 0.6 ? T.deepHold : grow ? (aw > T.deepKnee ? T.deepSlow * this.hot.quick ** 2 : hk > 0.3 ? 1 : T.deepGrow) : 1); /* руль отпущен, газ в пол — машина ещё едет боком, выравнивает её руль в другую сторону */ this.wb += clamp(want - this.wb, -br * dt, br * dt); // угол набирается плавно
         const wVel = v > 3 ? Fl * Math.cos(beta) / v : 0, target = wVel + (beta - this.wb) * 3.3;
         rAcc = rAcc * (1 - 0.92 * d) + clamp((target - this.r) * T.yawK * this.sYaw, -11, 11) * d;
-        const scrub = (0.45 + T.liftDrag * 0.5 * (1 - inp.thr)) * d * Math.abs(Math.sin(beta)) * (0.5 + 0.5 * (1 - inp.thr)); const deep = pl ? T.deepDrag * d * Math.max(0, Math.abs(beta) - 0.5) * smooth(9, 24, v) : 0, sq = (scrub * 2 + deep) / Math.max(1, v); ax -= this.vx * sq; az -= this.vz * sq;
+        const scrub = (0.45 + T.liftDrag * 0.5 * (1 - inp.thr)) * d * Math.abs(Math.sin(beta)) * (0.5 + 0.5 * (1 - inp.thr)); const deep = pl ? T.deepDrag / this.ez ** 2 * d * Math.max(0, Math.abs(beta) - 0.5) * smooth(9, 24, v) : 0, sq = (scrub * 2 + deep) / Math.max(1, v); ax -= this.vx * sq; az -= this.vz * sq;
       }
       if (this.soft && T.softEdge) { const p = this.pr.p, sd = Math.sign(this.pr.lat), e = clamp((Math.abs(this.pr.lat) - p.hw + T.softIn) / 2, 0, 1), out = (this.vx * p.rx + this.vz * p.rz) * sd; if (e > 0 && out > 0) { const q = out * e * T.softEdge * sd; ax -= p.rx * q; az -= p.rz * q; } } // спокойная поездка: у края дорога мягко отводит от стены
       this.lastAx += (FxT - this.lastAx) * Math.min(1, dt * 7);
@@ -98,7 +98,7 @@ export class Car {
       const sl = Math.hypot(gx, gz), ks = sl > 0.35 ? 1 : 0.75, dv = 1 + sl * sl; ax -= T.g * gx * ks / dv; az -= T.g * gz * ks / dv; this.gx = gx; this.gz = gz;
       spin = this.hb ? 0 : Math.max(vf, 0) + d * inp.thr * 20 + (inp.thr > 0.9 && v < 7 ? 6 : 0);
       if (over > 1.5 && sl > 0.3 && this.y > this.pr.roadY + 0.1) { const up = (this.vx * gx + this.vz * gz) / sl; if (up > 0) { const q = up * Math.min(1, dt * 7) / sl; this.vx -= gx * q; this.vz -= gz * q; } } // на откос у дороги не въехать
-      const wantP = Math.atan(gx * fx + gz * fz), wantR = -Math.atan(gx * rx + gz * rz) * -1;
+      const wantP = Math.atan(gx * fx + gz * fz), E = 0.84, wantR = Math.atan(gx * rx + gz * rz) + (flatR && over > -E && !/rail|wall|guard/.test(q0.side[side]) ? clamp((tr.heightNear(this.x + q0.rx * E * side, this.z + q0.rz * E * side, this.hint, this.y) - tr.heightNear(this.x - q0.rx * E * side, this.z - q0.rz * E * side, this.hint, this.y)) / (2 * E), -0.4, 0.4) * side * Math.cos(this.yaw - this.pr.th) : 0); // одна сторона колёс за краем дороги — машина кренится
       this.pitch += (wantP - this.pitch) * Math.min(1, dt * 14); this.roll += (wantR - this.roll) * Math.min(1, dt * 14);
       if (sl > 0.75 && this.y < this.pr.roadY - 1.5) return this.startTumble();
     }
