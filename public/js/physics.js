@@ -3,7 +3,7 @@ import { smooth } from './track.js';
 export const TUNE = {
   a: 1.22, b: 1.28, iz: 1.55, g: 9.81, muF: 1.42, muR: 1.36, driftMuR: 0.9, driftMuF: 1.0, B: 7.5, C: 1.45,
   accel: 8.2, topV: 47, brake: 11.5, hbDrag: 3.6, steerLo: 0.56, steerHi: 0.13, steerRate: 4.2, steerBack: 6,
-  deepBeta: 1.12, deepMax: 1.3, deepLine: 0.6, deepHold: 0.7, deepDrag: 3, deepKnee: 0.72, deepSlow: 0.25, deepGrow: 1, deepTurn: 1, deepFree: 0.15, softEdge: 5, softIn: 3, // занос игрока: глубокий угол, держится на газу, гасит скорость
+  deepBeta: 1.22, deepMax: 1.4, deepLine: 0.6, deepHold: 0.7, deepDrag: 3, deepKnee: 0.8, deepSlow: 0.25, deepGrow: 1, deepTurn: 1, deepFree: 0.15, softEdge: 5, softIn: 3, // занос игрока: глубокий угол, держится на газу, гасит скорость
   beta: 0.84, betaMax: 1.02, betaRate: 2.6, yawK: 7, yawD: 5.6, driftPull: 3.8, liftPull: 5.2, liftDrag: 2.3, coast: 1.3, coastV: 0.11, line: 2.6, hbPull: 2.2, rollDrag: 0.012, airDrag: 0.0021,
 };
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -144,6 +144,8 @@ export class Car {
     const nx = pr.rx * sd * back, nz = pr.rz * sd * back, S = Math.sin(this.yaw), C = Math.cos(this.yaw); let im = 0, touch = false;
     if (pen > 0) im = Math.max(0, this.vx * nx + this.vz * nz);
     if (rail && back > 0 && im > 11.5 && !this.soft) { rail.broken = true; this.hitT = 1.5; this.hurt(cx > 0 ? 'f' : 'r', 0.3, Math.sign(cy) * Math.min(1, 1.6 * Math.abs(c))); this.vx *= 0.72; this.vz *= 0.72; this.events.push({ k: 'rail', id: rail.id, vx: this.vx, vz: this.vz, v: im }); return; }
+    /* с изнанки отбойник не держит: машина, попавшая за него, сносит секцию и выезжает на дорогу, а не застревает */
+    if (back < 0 && im > 0.35) { rail.broken = true; this.vx *= 0.92; this.vz *= 0.92; this.events.push({ k: 'rail', id: rail.id, vx: this.vx, vz: this.vz, v: Math.max(3, im) }); return; }
     // наехал на торец: теряет скорость и плавно соскальзывает вбок, без рывка и прыжка
     if (was <= 0 && pen > 0.45) { const v = this.speed; if (v > 4) { this.vx *= 0.7; this.vz *= 0.7; this.hitT = 1.5; this.events.push({ k: 'hit', v: Math.min(9, v * 0.4) }); this.hurt('f', Math.min(0.12, v * 0.004), Math.sign(cy)); } }
     // касание: каждый угол у стены не даёт двигаться в неё (с учётом вращения), поэтому машина скользит вдоль, а не бьётся о стену каждый кадр
@@ -152,7 +154,7 @@ export class Car {
       const ox = S * f + C * w, oz = -C * f + S * w, arm = -oz * nx + ox * nz, vc = this.vx * nx + this.vz * nz + this.r * arm; if (vc <= 0) continue;
       const J = vc / (1 + arm * arm / 1.9); this.vx -= nx * J; this.vz -= nz * J; this.r -= arm * J / 1.9;
     }
-    if (pen > 0.01) { const push = Math.min(pen, Math.max((pen - 0.01) * 0.12, Math.min(0.05, im / 200))); this.x -= nx * push; this.z -= nz * push; pr.lat -= push * sd * back; }
+    if (pen > 0.01) { const push = Math.min(pen, Math.max(Math.min(0.2, (pen - 0.01) * 0.12), Math.min(0.05, im / 200))); this.x -= nx * push; this.z -= nz * push; pr.lat -= push * sd * back; }
     if (!touch) return; this.wallT = 0.25; this.wallS = sd * back; this.r = clamp(this.r, -2.2, 2.2);
     { const vt = this.vx * p.fx + this.vz * p.fz, fr = Math.min(Math.abs(vt), im * 0.6 + 0.006) * Math.sign(vt); this.vx -= p.fx * fr; this.vz -= p.fz * fr; if (im > 1) this.hitT = 1.5; if (im > 0.4 || Math.abs(vt) > 5) this.events.push({ k: im > 2.6 ? 'hit' : 'scrape', v: im }); }
     if (im > 2.6) { const q = (im - 2.6) * 0.036, al = Math.abs(s); this.hurt(cx > 0 ? 'f' : 'r', q * (al > 0.35 ? 1 : 0.35), Math.sign(cy) * Math.min(1, 1.6 * Math.abs(c))); this.hurt(cy > 0 ? 'rt' : 'l', q * (al > 0.35 ? 0.5 : 0.9)); }
@@ -235,7 +237,8 @@ export class Bot {
     const tr = c.track, v = c.speed, i = c.pr.i, P = tr.pts, inp = this.inp; this.t += dt; this.cd -= dt; this.hbT -= dt;
     const la = clamp(Math.round((5 + v * 0.62) / 2), 3, 20), q = P[Math.min(tr.n - 1, i + la)], wk = tr.works?.find((w) => i + la > w.i0 - 16 && i < w.i1 + 4), lane = wk ? -wk.sd * 3 + this.lane * 0.3 : this.lane + Math.sin(this.t * 0.4 + this.seed) * 0.7 + clamp(q.k * 60, -1.8, 1.8);
     const tx = q.x + q.rx * lane - c.x, tz = q.z + q.rz * lane - c.z, dir = v > 3 ? Math.atan2(c.vx, -c.vz) : c.yaw, err = wrap(Math.atan2(tx, -tz) - dir);
-    let vmax = 60; for (let j = 0; j < 45; j++) { const p = P[Math.min(tr.n - 1, i + j)], k = Math.abs(p.k); if (k > 0.004) { const vc = Math.sqrt(10.2 * (tr.slick || 1) * (0.62 + 0.38 * this.sk) * (1 - 0.2 * c.wet) / k); vmax = Math.min(vmax, Math.sqrt(vc * vc + 2 * 6 * Math.max(0, j * 2 - 6))); } }
+    const off = (this.gap ?? this.want ?? 0) - (this.want ?? 0), pace = this.gap === undefined ? 1 : clamp(0.86 - off * 0.004, 0.6, 1.06); // gap — на сколько метров впереди игрока: убежал — притормаживает, отстал — поднажимает
+    let vmax = 60; for (let j = 0; j < 45; j++) { const p = P[Math.min(tr.n - 1, i + j)], k = Math.abs(p.k); if (k > 0.004) { const vc = Math.sqrt(10.2 * (tr.slick || 1) * (0.62 + 0.38 * this.sk) * (1 - 0.2 * c.wet) / k); vmax = Math.min(vmax, Math.sqrt(vc * vc + 2 * 6 * Math.max(0, j * 2 - 6))); } } vmax = Math.min(vmax, 38) * pace; if (off > 0) vmax = Math.min(vmax, Math.max(5, (this.ref || 16) * Math.max(0.4, 1.2 - off * 0.012))); // впереди — едет в темпе игрока
     const kn = P[Math.min(tr.n - 1, i + Math.round(v * 0.22))].k, at = (m) => P[Math.min(tr.n - 1, i + Math.round(m / 2))].k;
     if (c.d > 0.3) { const want = clamp(err * 1.5 + kn * 13, -1, 1); inp.steer = want; if (Math.abs(kn) > 0.012) inp.thr = 1; } else inp.steer = clamp(err * 3.2, -1, 1);
     inp.hb = this.hbT > 0; const dv = vmax - v; inp.thr = dv > 0 ? Math.min(1, 0.45 + dv * 0.3) : 0; inp.brk = dv < -1.2 && !inp.hb ? Math.min(0.9, -dv * 0.22) : 0;
@@ -243,10 +246,11 @@ export class Bot {
     const kd = (at(v * 0.25) + at(v * 0.5) + at(v * 0.8)) / 3, k0 = 0.0195 - 0.0115 * this.sk, turn = Math.abs(kd) > k0 * (c.d > 0.3 ? 0.45 : 1) ? Math.sign(kd) : 0;
     if (turn && v > 9 && c.wallT <= 0 && !(c.flat > 0)) {
       const g = P[Math.min(tr.n - 1, i + clamp(Math.round((5 + v * 0.62) / 2), 3, 20))], ln = wk ? lane : this.lane * 0.5 + clamp(g.k * 60, -1.5, 1.5), e = wrap(Math.atan2(g.x + g.rx * ln - c.x, -(g.z + g.rz * ln - c.z)) - dir), L = c.pr.lat, eo = Math.max(0, Math.abs(L) - (c.pr.hw - 2.5));
-      if (c.d > 0.3) { inp.steer = clamp(turn * (0.45 + 0.15 * this.sk) + e * 5 + kd * 6 - Math.sign(L) * eo * 0.4, -1, 1); inp.brk = 0; if (v < 18) inp.thr = Math.max(inp.thr, 0.7); if (eo > 0 && L * turn < 0) inp.thr = Math.min(inp.thr, 0.3); }
+      if (c.d > 0.3) { inp.steer = clamp(turn * (0.45 + 0.15 * this.sk) + e * 5 + kd * 6 - Math.sign(L) * eo * 0.4, -1, 1); const hold = off > 12 && v > vmax + 1.5; inp.brk = hold ? Math.min(0.4, (v - vmax) * 0.08) : 0; if (v < 18) inp.thr = Math.max(inp.thr, hold ? 0.2 : 0.7); if (eo > 0 && L * turn < 0) inp.thr = Math.min(inp.thr, 0.3); }
       else if (this.cd < 0 && e * turn > -0.05 && Math.abs(L) < c.pr.hw - 1.4) { this.hbT = 0.3; this.cd = 1; }
       if (this.hbT > 0) { inp.steer = turn; inp.hb = true; inp.brk = 0; }
     }
+    if (pace < 1 && c.d < 0.3) inp.thr *= clamp(pace * 1.15 - 0.12, 0.45, 1); // и разгоняется не резче игрока
     if (v < 4 && this.t > 3) { c.stuck += dt; if (c.stuck > 2.2) { c.stuck = 0; c.respawn(); } } else c.stuck = 0; return inp;
   }
 }

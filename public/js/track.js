@@ -5,16 +5,19 @@ export const STEP = 2, CELL = 5;
 // третий признак: 'br' — мост в облаках, 'hx' — спираль на опорах (витки друг над другом)
 const S = (l, b) => ['s', l, 0, b], T = (r, d, b) => ['t', r, d, b];
 export const TRACKS = {
-  sakura: { name: 'Sakura Pass', biome: 'sakura', seed: 11, grade: 0.075, segs: [
-    S(80), T(60, 40), T(48, -85), T(42, 105), T(32, -135), T(34, 140), T(46, -105), S(50, 'hx'), T(35, 810, 'hx'), S(45, 'hx'),
-    T(42, -100), T(32, 135), T(30, -160), T(46, 115), T(62, -90), S(25, 'br'), T(95, 55, 'br'), T(72, -80, 'br'), T(80, 90, 'br'), T(90, -65, 'br'), S(25, 'br'),
-    T(38, 130), T(32, -150), T(50, 120), T(70, -70), T(60, 40), S(120)] },
-  momiji: { name: 'Momiji Hairpins', biome: 'autumn', seed: 29, grade: 0.085, segs: [
-    S(75), T(55, -50), T(42, 100), T(38, -100), T(30, 150), T(28, -165), T(28, 165), T(30, -145), S(25, 'br'), T(75, 80, 'br'), T(66, -85, 'br'), T(80, 70, 'br'), S(25, 'br'),
-    T(30, -150), T(28, 160), T(44, -80), T(40, 105), S(50, 'hx'), T(32, -450, 'hx'), S(45, 'hx'), T(40, 100), T(30, -150), T(30, 155), T(46, -110), T(60, 65), S(120)] },
-  yuki: { name: 'Yuki Peak', biome: 'snow', seed: 47, grade: 0.07, segs: [
-    S(85), T(90, 50), T(75, -95), T(62, 100), T(48, -110), T(36, 145), T(34, -145), S(30, 'br'), T(110, 65, 'br'), T(85, -90, 'br'), T(95, 85, 'br'), S(30, 'br'),
-    T(60, -100), T(44, 120), T(40, -120), T(75, 70), T(60, -75), S(50, 'hx'), T(38, 810, 'hx'), S(45, 'hx'), T(55, -105), T(40, 130), T(46, -125), T(80, 75), S(130)] },
+  // серпантин: шпильки радиусом 20–30 м почти без прямых; 'tn' — туннель сквозь гору
+  sakura: { name: 'Sakura Pass', biome: 'sakura', seed: 11, grade: 0.07, segs: [
+    S(60), T(44, 50), T(30, -110), T(26, 140), S(14), T(24, -160), S(16), T(23, 165), S(10), T(24, -165), T(27, 150), T(32, -110), S(50, 'hx'), T(35, 810, 'hx'), S(45, 'hx'),
+    T(28, -120), S(12), T(25, 145), S(18, 'tn'), T(38, -160, 'tn'), S(18, 'tn'), T(24, 165), S(16), T(23, -165), T(25, 160), T(32, -125), S(22, 'br'), T(60, 80, 'br'), T(48, -115, 'br'), T(46, 120, 'br'), T(54, -85, 'br'), S(22, 'br'),
+    T(27, 125), S(14), T(24, -160), S(20), T(23, 165), S(12), T(23, -165), S(52), T(26, 160), T(36, -95), T(48, 40), S(105)] },
+  momiji: { name: 'Momiji Hairpins', biome: 'autumn', seed: 29, grade: 0.075, segs: [
+    S(56), T(40, -60), T(25, 140), S(14), T(22, -165), S(24), T(21, 175), S(20), T(21, -180), S(26), T(21, 180), S(16), T(23, -175), T(38, 40), S(24, 'br'), T(46, 110, 'br'), T(38, -150, 'br'), T(40, 165, 'br'), T(54, -60, 'br'), S(24, 'br'),
+    T(26, -110), S(16), T(22, 175), S(18, 'tn'), T(34, -180, 'tn'), S(18, 'tn'), T(22, 180), S(22), T(21, -175), S(18), T(23, 180), T(36, -35), S(50, 'hx'), T(32, -450, 'hx'), S(45, 'hx'),
+    T(26, 125), S(16), T(21, -180), S(24), T(21, 180), S(52), T(22, -180), S(18), T(23, 175), T(30, -120), T(44, 60), S(105)] },
+  yuki: { name: 'Yuki Peak', biome: 'snow', seed: 47, grade: 0.065, segs: [
+    S(60), T(46, 55), T(29, -135), S(12), T(26, 160), S(16), T(24, -165), S(20), T(24, 165), T(30, -100), T(34, 45), T(34, -80), S(22, 'br'), T(58, 130, 'br'), T(46, -155, 'br'), T(46, 160, 'br'), T(60, -75, 'br'), S(22, 'br'),
+    T(28, -85), S(12), T(24, 165), S(18, 'tn'), T(40, -170, 'tn'), S(18, 'tn'), T(24, 170), S(18), T(23, -165), S(14), T(25, 160), T(27, -180), S(50, 'hx'), T(38, 810, 'hx'), S(45, 'hx'),
+    T(28, 90), S(12), T(24, -165), S(52), T(24, 165), S(16, 'tn'), T(36, -165, 'tn'), S(16, 'tn'), T(26, 160), T(34, -110), S(115)] },
   // замкнутые трассы: углы [x, z, радиус] по кругу; точки повторяются laps раз подряд, поэтому всё остальное считает их обычной дорогой
   ring: { name: 'Hanabi Ring', biome: 'sakura', seed: 71, grade: 0, laps: 3, style: 'circuit', y: 74, hw: 7, path: [[0, 40], [0, -112, 38], [98, -122, 27], [84, -36, 30], [172, -28, 24], [166, 76, 36], [92, 62, 25], [78, 146, 28], [0, 140, 44]] },
   garage: { name: 'Neon Garage', biome: 'sakura', seed: 83, grade: 0, laps: 4, style: 'parking', y: 0, hw: 7, ceil: 5.2, slick: 0.93, angle: 1.14, path: [[0, 26], [0, -54, 21], [46, -54, 21], [46, 26, 22], [92, 26, 22], [92, -54, 21], [142, -54, 23], [142, 74, 23], [84, 74, 28], [54, 100, 28], [0, 100, 23]] },
@@ -31,10 +34,10 @@ export const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) /
 export function createTrack(id) {
   const def = TRACKS[id] || TRACKS.sakura;
   // 1. кривизна по длине, сглаженная (плавный вход в поворот)
-  let k = []; const B = [];
+  let k = []; const B = [], TN = [];
   for (const g of def.segs || []) {
     const len = g[0] === 's' ? g[1] : g[1] * Math.abs(g[2]) * Math.PI / 180, c = g[0] === 's' ? 0 : Math.sign(g[2]) / g[1];
-    const n = Math.max(1, Math.round(len / STEP)); for (let i = 0; i < n; i++) { k.push(c * len / (n * STEP)); B.push(g[3] === 'br' ? 1 : g[3] === 'hx' ? 2 : 0); }
+    const n = Math.max(1, Math.round(len / STEP)); for (let i = 0; i < n; i++) { k.push(c * len / (n * STEP)); B.push(g[3] === 'br' ? 1 : g[3] === 'hx' ? 2 : 0); TN.push(g[3] === 'tn' ? 1 : 0); }
   }
   const loop = def.laps || 0, ring = def.path && closed(def.path); if (ring) k = ring.k;
   if (!ring) for (let pass = 0; pass < 2; pass++) k = k.map((_, i) => { let s = 0; for (let j = -4; j <= 4; j++) s += k[i + j] || 0; return s / 9; });
@@ -43,7 +46,7 @@ export function createTrack(id) {
   let x = 0, z = 0, y = 0, th = 0;
   for (let i = 0; i < n; i++) {
     const s = i * STEP, tight = Math.min(1, Math.abs(k[i]) * 32);
-    P.push({ i, s, x, y, z, th, k: k[i], br: B[i] || 0, hw: def.hw || (B[i] === 2 ? 7 : B[i] ? 6.4 : 5.6) + (B[i] ? 0.4 : 1.7) * tight, fx: Math.sin(th), fz: -Math.cos(th), rx: Math.cos(th), rz: Math.sin(th), side: { '-1': 'soft', 1: 'soft' }, grade: 0 });
+    P.push({ i, s, x, y, z, th, k: k[i], br: B[i] || 0, tn: TN[i] || 0, hw: def.hw || (B[i] === 2 ? 7 : B[i] ? 6.4 : 5.6) + (B[i] ? 0.4 : 1.7) * tight, fx: Math.sin(th), fz: -Math.cos(th), rx: Math.cos(th), rz: Math.sin(th), side: { '-1': 'soft', 1: 'soft' }, grade: 0 });
     const edge = smooth(0, 60, s) * smooth(0, 90, (n - i) * STEP);
     let u = 0; for (let j = -10; j <= 10; j++) u += B[i + j] ? 1 / 21 : 0; const g = def.grade * (0.35 + 0.65 * edge) * (1 + (0.45 * Math.sin(s / 95 + def.seed) + 0.25 * Math.sin(s / 37)) * (1 - u) + (B[i] === 1 ? -0.35 * u : 0.1 * u));
     P[i].grade = g; if (ring) { const q = ring.p[i]; Object.assign(P[i], { x: q.x, z: q.z, th: q.th, fx: Math.sin(q.th), fz: -Math.cos(q.th), rx: Math.cos(q.th), rz: Math.sin(q.th) }); continue; } th += k[i] * STEP; x += Math.sin(th) * STEP; z -= Math.cos(th) * STEP; y -= g * STEP;
@@ -127,7 +130,7 @@ export function createTrack(id) {
       return h > 2.2 ? 'wall' : h < -2 ? 'drop' : 'soft';
     });
     for (let i = 0; i < n; i++) {
-      let t = raw[i]; if (loop || P[i].br || P[i + 1]?.br || P[i - 1]?.br) { P[i].side[sd] = 'guard'; continue; }
+      let t = raw[i]; if (loop || P[i].br || P[i + 1]?.br || P[i - 1]?.br || P[i].tn || P[i + 1]?.tn || P[i - 1]?.tn) { P[i].side[sd] = 'guard'; continue; }
       if (t === 'drop') { const blk = Math.floor(i / 22), outer = -Math.sign(P[i].k) === sd && Math.abs(P[i].k) > 0.012; t = !loop && hash(blk * 3.1 + sd * 7 + def.seed) < (outer ? 0.16 : 0.34) && i > 60 ? 'open' : 'rail'; }
       P[i].side[sd] = t;
     }
@@ -137,16 +140,18 @@ export function createTrack(id) {
   for (const sd of [-1, 1]) for (let i = 0; i + 4 < n + (loop ? 1 : 0); i += 4) if (P[i].side[sd] === 'rail' && P[i + 3].side[sd] === 'rail') { rails.push({ id: rails.length, i0: i, i1: i + 4, sd, broken: false }); for (let j = i; j < i + 4; j++) P[j].rail = { ...(P[j].rail || {}), [sd]: rails.length - 1 }; }
     else for (let j = i; j < i + 4; j++) if (P[j].side[sd] === 'rail') P[j].side[sd] = 'open';
   // дорожные работы (перекрыта одна полоса) и коробки с бонусами — на спокойных участках, одинаково у всех игроков
-  const calm = (a, b) => { for (let i = a; i <= b; i++) if (Math.abs(P[i].k) > 0.017 || P[i].br) return false; return true; }, works = [], boxes = [];
+  const calm = (a, b) => { for (let i = a; i <= b; i++) if (Math.abs(P[i].k) > 0.017 || P[i].br || P[i].tn) return false; return true; }, works = [], boxes = [];
   for (let i = 150; i < n - 170 && works.length < 2 && !loop; i++) if (calm(i - 5, i + 13) && hash(i * 1.7 + def.seed) < 0.3) { works.push({ i0: i, i1: i + 11, sd: hash(i * 5.3 + def.seed) < 0.5 ? 1 : -1 }); i += Math.floor(n / 4.2); }
-  for (let i = loop ? 60 : 95; i < n - (loop ? 30 : 110); i++) if (Math.abs(P[i].k) < 0.03 && P[i].br !== 2 && works.every((w) => i < w.i0 - 45 || i > w.i1 + 20)) { for (const l of [-2.1, 2.1]) boxes.push({ i, x: P[i].x + P[i].rx * l, y: P[i].y, z: P[i].z + P[i].rz * l }); i += loop ? 95 : 130; }
+  for (let i = loop ? 60 : 95; i < n - (loop ? 30 : 110); i++) if (Math.abs(P[i].k) < (loop ? 0.03 : 0.05) && P[i].br !== 2 && works.every((w) => i < w.i0 - 45 || i > w.i1 + 20)) { for (const l of [-2.1, 2.1]) boxes.push({ i, x: P[i].x + P[i].rx * l, y: P[i].y, z: P[i].z + P[i].rz * l }); i += loop ? 95 : 130; }
   // спираль: середина, верх, низ, радиус
   let helix = null; { const H = P.filter((p) => p.br === 2 && Math.abs(p.k) > 0.022); if (H.length) { const m = H[H.length >> 1], r = 1 / Math.abs(m.k), s = Math.sign(m.k); helix = { x: m.x + m.rx * s * r, z: m.z + m.rz * s * r, r, top: H[0].y, low: H[H.length - 1].y }; } }
   // камера в помещении: не дальше бортика и ниже потолка
   const keepCam = def.ceil ? (v, hint) => { const q = project(v.x, v.z, hint), m = q.hw + 1.3, l = Math.min(m, Math.max(-m, q.lat)); if (l !== q.lat) { v.x += q.rx * (l - q.lat); v.z += q.rz * (l - q.lat); } v.y = Math.min(v.y, def.y + def.ceil - 0.95); } : null;
+  // туннель: камера не выходит сквозь стены и свод, пока сама внутри
+  const TH = 6.4, keepTn = TN.some(Boolean) ? (v, hint) => { const q = project(v.x, v.z, hint), a = P[q.i]; if (!a.tn || Math.abs(q.lat) > q.hw + 6) return; const m = q.hw + 0.9, l = Math.min(m, Math.max(-m, q.lat)); if (l !== q.lat) { v.x += q.rx * (l - q.lat); v.z += q.rz * (l - q.lat); } v.y = Math.min(v.y, q.roadY + TH - 1.6 - 1.7 * (l / m) ** 2); } : null;
   // круги: те же точки ещё раз, с продолжением длины; миру отдаём один круг
   let view = null; if (loop) { P.push({ ...P[0], i: n, s: n * STEP }); view = P.slice(); for (let i = n + 1; i < M0 * loop + 70; i++) P.push({ ...P[i % M0], i, s: i * STEP }); n = P.length; }
-  const T = { helix, keepCam, style: def.style || '', ceil: def.ceil || 0, slick: def.slick || 1, angle: def.angle || 1, box: bx, heightNear, works, boxes, id, name: def.name, biome: def.biome, seed: def.seed, pts: P, n, length: (n - 1) * STEP, startI: 14, finishI: loop ? M0 * loop + 14 : n - 45, laps: loop, lapN: M0, grid, rails, drop, project, heightAt, seenAt, terrainAt }; if (loop) T.view = { ...T, pts: view, n: M0 + 1, length: M0 * STEP, finishI: 110, loop: true }; return T;
+  const T = { helix, keepCam: keepCam || keepTn, tunnelH: TH, style: def.style || '', ceil: def.ceil || 0, slick: def.slick || 1, angle: def.angle || 1, box: bx, heightNear, works, boxes, id, name: def.name, biome: def.biome, seed: def.seed, pts: P, n, length: (n - 1) * STEP, startI: 14, finishI: loop ? M0 * loop + 14 : n - 45, laps: loop, lapN: M0, grid, rails, drop, project, heightAt, seenAt, terrainAt }; if (loop) T.view = { ...T, pts: view, n: M0 + 1, length: M0 * STEP, finishI: 110, loop: true }; return T;
 }
 
 // замкнутая линия по углам: прямые и дуги, ровный шаг, кривизна и курс — из самих точек

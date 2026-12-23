@@ -256,7 +256,8 @@ export function buildBody(cfg, bare = false) { // bare — без сидений
     B.box(mx * sd, my, mz, .19, .115, .085, mp, { bev: .022, xf: p => { p[2] += (Math.abs(p[0]) - mx) * .25; return p; } });
     B.box((mx - .1) * sd, my - .06, mz + .01, .1, .035, .05, mp); B.quad(...[[-.075, -.042], [.075, -.042], [.075, .042], [-.075, .042]].map(([a, b]) => [mx * sd + a, my + b, mz + .0445 + a * sd * .25]), [0, 0, 1], { col: '#9fc4e0', part: MIRR(sd), line: 0 });
     // выхлоп
-    if (sd > 0 || S.twinPipe) { pipes.push([.5 * sd, .235, hl + .05]); B.lathe(kit === 'stock' ? [[-.2, .03], [.03, .03], [.03, .023], [-.1, .023]] : [[-.25, .052], [.05, .056], [.05, .044], [-.1, .044]], 12, [.5 * sd, .235, hl - .0], 'z', [{ col: '#aeb4c0', part: 13 }, { col: '#e8ecf2', part: 13 }, { ...dark, part: 13 }], 1); }
+    // конец трубы торчит за бампер, внутри глухое тёмное дно — обвес сквозь трубу не виден
+    if (sd > 0 || S.twinPipe) { const ze = hl + S.bumpR.off + (kit === 'stock' ? .055 : .08), r = kit === 'stock' ? .031 : .055, q = r * .78, pm = { ...dark, part: 13 }; pipes.push([.5 * sd, .235, ze + .01]); B.lathe([[-.34, r * .94], [0, r], [0, q], [-.03, q], [-.03, 0]], 14, [.5 * sd, .235, ze], 'z', [{ col: '#aeb4c0', part: 13 }, { col: '#e8ecf2', part: 13 }, pm, pm], 1); }
   });
 
   // --- кабина

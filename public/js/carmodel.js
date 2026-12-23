@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CARS, PAINTS, OPTIONS, DEFAULT_CFG, NEONS, TINTS, LIGHT_HEX, FLAME_HEX, cleanCfg } from './car/specs.js';
+import { CARS, PAINTS, OPTIONS, DEFAULT_CFG, NEONS, TINTS, RIMS, LIGHT_HEX, FLAME_HEX, cleanCfg } from './car/specs.js';
 import { buildBody } from './car/body.js';
 import { buildWheel } from './car/wheel.js';
 import { drawAtlas } from './car/atlas.js';
@@ -38,6 +38,11 @@ export function createCar(cfg, opt = {}) {
   const dmg = { f: 0, r: 0, l: 0, rt: 0 }, eff = { f: 0, r: 0, l: 0, rt: 0 }, bias = U.uBias.value, gone = new Uint8Array(NP), wgone = new Uint8Array(4), vel = new THREE.Vector3(), lastP = new THREE.Vector3(1e9, 0, 0), lastQ = new THREE.Quaternion(), neonBase = new THREE.Color(0);
   const debris = new Debris(groundAt), pivots = Array.from({ length: NP }, () => new THREE.Vector3()), partCache = new Map();
 
+  // смаз спиц: полупрозрачный диск на каждом колесе, тем плотнее, чем быстрее оно крутится
+  const SPOKE = { eight: .785, mesh: .5236, star: 1.2566, six: 1.0472 }, bA = new THREE.InstancedBufferAttribute(new Float32Array(4), 1), bg = new THREE.CircleGeometry(.197, 28).rotateY(Math.PI / 2); bg.setAttribute('aB', bA); let spinF = 0, spinR = 0;
+  const bmat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { c: { value: new THREE.Color() }, n: U.uNight }, vertexShader: 'attribute float aB;varying vec2 p;varying float b;void main(){p=position.zy/.197;b=aB;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);if(b<.02)gl_Position=vec4(2.,2.,2.,1.);}', fragmentShader: 'varying vec2 p;varying float b;uniform vec3 c;uniform float n;void main(){float r=length(p),a=atan(p.y,p.x);float s=.62+.16*sin(a*2.+1.)+.10*sin(r*26.);s*=mix(.55,1.,smoothstep(.15,.95,r));gl_FragColor=vec4(c*s*(1.-.45*n),b*.82*smoothstep(.12,.3,r)*smoothstep(1.,.96,r));\n#include <colorspace_fragment>\n}' });
+  const blur = new THREE.InstancedMesh(bg, bmat, 4); blur.instanceMatrix = wheels.instanceMatrix; blur.frustumCulled = false; blur.renderOrder = 1; blur.visible = false; group.add(blur);
+  function blurs() { const k = (w) => clamp((w - 26) / 45, 0, 1), f = k(spinF), r = k(spinR); blur.visible = f > .02 || r > .02; if (!blur.visible) return; bA.array[0] = bA.array[1] = f; bA.array[2] = bA.array[3] = r; bA.needsUpdate = true; }
   // подробный салон: включает только гараж, в заезде его нет
   function fit() { const k = CB ? [c.type, c.cabin, c.lever].join() : ''; if (k === roomKey) return; roomKey = k; if (room) { free(room); room = null; } if (CB) { room = CB.buildCabin(c, B.M, opt.low); chassis.add(room); } }
   let free = null; function cabin(mod) { CB = mod; if (mod) free = mod.freeCabin; const n = c; c = null; setConfig(n); }
@@ -54,7 +59,7 @@ export function createCar(cfg, opt = {}) {
       pivots[TRUNK].set(0, yT(S.gh.z4 + .05), S.gh.z4 + .05); pivots[WING].set(-.4, yT(hl - .1), hl - .1); pivots[MUF].set(.45, .22, hl - .8); pivots[KL].set(-B.trackX, .31, S.zF); pivots[KR].set(B.trackX, .31, S.zF);
       const P = pg.attributes.position, hx = S.W + 1.35, hz = hl + 1.25; for (let i = 0; i < P.count; i++) { P.setX(i, unit[i * 3] * hx); P.setZ(i, unit[i * 3 + 2] * hz); } dirtyGround = true;
     }
-    if (rewheel) { if (wheels.geometry !== E) { wheels.geometry.dispose(); wline.geometry.dispose(); } const w = buildWheel(c.wheel, c.rim, c.kit === 'wide' ? .022 : c.kit === 'aero' ? .008 : 0); wheels.geometry = dwheels.geometry = w.geo; wline.geometry = dwline.geometry = w.line; }
+    if (rewheel) { if (wheels.geometry !== E) { wheels.geometry.dispose(); wline.geometry.dispose(); } const w = buildWheel(c.wheel, c.rim, c.kit === 'wide' ? .022 : c.kit === 'aero' ? .008 : 0); wheels.geometry = dwheels.geometry = w.geo; wline.geometry = dwline.geometry = w.line; bmat.uniforms.c.value.set(RIMS[c.rim]); bg.dispose(); bg.copy(new THREE.CircleGeometry(.197, 28).rotateY(Math.PI / 2).translate(.075 + (c.kit === 'wide' ? .02 : 0), 0, 0)); bg.setAttribute('aB', bA); }
     if (repaint) { drawAtlas(canvas, c, B.M); tex.needsUpdate = true; }
     const nh = NEONS[c.neon]; neonBase.set(nh || '#000000'); neon.visible = !!nh; U.uTube.value = 0; { const [h, a] = TINTS[c.tint]; tc.set(h); U.uTint.value.set(tc.r, tc.g, tc.b, a); U.uCham.value = c.tint === 'cham' ? 1 : 0; } U.uHead.value.set(LIGHT_HEX[c.lights]); U.uFlameC.value.set(FLAME_HEX[c.flame]);
     glowColor(); plant(); pose(); conform(); fit();
@@ -69,7 +74,7 @@ export function createCar(cfg, opt = {}) {
   const lost = (dv, lim, wl, was) => dv > lim - (was ? .1 : 0) || wreck > wl - (was ? .04 : 0);
   function drops(dt) { // по одной детали за раз
     gap -= dt; const { f, r, l, rt } = eff, b = U.uBroke.value;
-    const q = (v, s, lim) => v * (1 + .8 * s) > lim; b[2] = q(f, bias.x, .5) || rt > .85 ? 1 : 0; b[1] = q(f, -bias.x, .54) || l > .85 ? 1 : 0; b[3] = b[5] = q(r, -bias.y, .5) || l > .95 ? 1 : 0; b[4] = b[6] = q(r, bias.y, .54) || rt > .95 ? 1 : 0;
+    const q = (v, s, lim) => v * (1 + .8 * s) > lim; b[2] = b[1] = f > .8 || wreck > .4 ? 1 : 0; /* фары гаснут только вместе и только от сильного удара: одна горящая выглядит поломкой игры */ b[3] = b[5] = q(r, -bias.y, .5) || l > .95 ? 1 : 0; b[4] = b[6] = q(r, bias.y, .54) || rt > .95 ? 1 : 0;
     for (const d of DROP) { const p = d[0], on = lost(dmg[d[1]], d[2], d[3], gone[p]); if (!on) gone[p] = 0; else if (!gone[p] && (gap <= 0 || !live)) { gone[p] = 1; if (live) { launch(p, d[1]); gap = .13; } } }
     for (const d of WDROP) { const i = d[0], on = lost(0, 9, d[1], wgone[i]); if (!on) wgone[i] = 0; else if (!wgone[i] && (gap <= 0 || !live)) { wgone[i] = 1; if (live) { launchWheel(i); gap = .16; } } }
   }
@@ -106,8 +111,8 @@ export function createCar(cfg, opt = {}) {
   const setPart = (p, rx, ry, rz, dx, dy, dz) => { const m = U.uPart.value[p]; if (gone[p]) { m.makeScale(0, 0, 0); return; } const c0 = pivots[p]; m.makeRotationFromEuler(e1.set(rx, ry, rz)); m1.makeTranslation(-c0.x, -c0.y, -c0.z); m.multiply(m1); m1.makeTranslation(c0.x + dx, c0.y + dy, c0.z + dz); m.premultiply(m1); };
   function pose() {
     const S = B.M.S, L = U.uLamp.value, b = U.uBroke.value, { f, r, l, rt } = eff, sp = clamp(Math.abs(speed) / 25, 0, 1), sh = Math.sin(time * 31) * .6 + Math.sin(time * 47.3) * .4, sh2 = Math.sin(time * 23.7 + 1);
-    const flick = f > .35 && f < .8 ? (Math.sin(time * 40) * Math.sin(time * 13.7) > .55 ? .25 : 1) : 1, on = clamp(night * 1.6, 0, 1), hd = c.type === 'hachi' ? on * clamp(pop * 2 - 1, 0, 1) : on;
-    L[1] = hd * (1 - b[1]) * flick; L[2] = hd * (1 - b[2]); const tl = night * .7; L[3] = tl * (1 - b[3]); L[4] = tl * (1 - b[4]); L[5] = Math.max(tl * .8, brakeK * 1.15) * (1 - b[5]); L[6] = Math.max(tl * .8, brakeK * 1.15) * (1 - b[6]);
+    const flick = f > .55 && f < .8 ? (Math.sin(time * 40) * Math.sin(time * 13.7) > .55 ? .25 : 1) : 1, on = clamp(night * 1.6, 0, 1), hd = c.type === 'hachi' ? on * clamp(pop * 2 - 1, 0, 1) : on;
+    L[1] = hd * (1 - b[1]) * flick; L[2] = hd * (1 - b[2]) * flick; const tl = night * .7; L[3] = tl * (1 - b[3]); L[4] = tl * (1 - b[4]); L[5] = Math.max(tl * .8, brakeK * 1.15) * (1 - b[5]); L[6] = Math.max(tl * .8, brakeK * 1.15) * (1 - b[6]);
     if (brakeK > .5) { L[3] = Math.max(L[3], .85 * (1 - b[3])); L[4] = Math.max(L[4], .85 * (1 - b[4])); }
     cone.visible = hd > .02 && wreck < .3; glow.visible = on > .02 || brakeK > .02; flame.visible = U.uFlame.value > .02;
     const k = clamp((f - .25) / .35, 0, 1), kr = clamp((r - .25) / .35, 0, 1), ho = clamp((f - .4) / .4, 0, 1), tr = clamp((r - .5) / .36, 0, 1);
@@ -145,12 +150,14 @@ export function createCar(cfg, opt = {}) {
   }
   function update(dt, st) {
     dt = clamp(num(dt), 0, .1); time += dt; U.uTime.value = time % 100; st = st || DEFAULT_ST; const ks = 1 - Math.exp(-dt * 18), kr = 1 - Math.exp(-dt * 10);
-    squash += ((st.flat > 0 ? 1 : 0) - squash) * (1 - Math.exp(-dt * 12)); speed = num(st.speed); steer += (clamp(num(st.steer), -.9, .9) - steer) * ks; roll += (num(st.roll) - roll) * kr; pitch += (num(st.pitch) - pitch) * kr; night = clamp(num(st.night), 0, 1);
+    squash += ((st.flat > 0 ? 1 : 0) - squash) * (1 - Math.exp(-dt * 12)); speed = num(st.speed); let sgn = 1, st1 = num(st.steer); if (speed > 1 && Number.isFinite(st.vx) && Number.isFinite(st.vz)) { v1.set(st.vx, 0, st.vz).applyQuaternion(q1.copy(group.quaternion).invert()); sgn = v1.z > .3 ? -1 : 1; const be = Math.atan2(v1.x, Math.max(.1, -v1.z)); if (sgn > 0) st1 += (clamp(be, -.85, .85) - st1) * clamp(num(st.slip) * 1.4 - .3, 0, .8); } // в заносе передние колёса смотрят туда, куда едет машина
+    steer += (clamp(st1, -.85, .85) - steer) * ks; roll += (num(st.roll) - roll) * kr; pitch += (num(st.pitch) - pitch) * kr; night = clamp(num(st.night), 0, 1);
     if (Number.isFinite(st.vx) && Number.isFinite(st.vz)) vel.set(st.vx, num(st.vy), st.vz); else local(0, 0, -speed, vel);
     const w0 = wreck; wreck = clamp(num(st.wreck), 0, 1); if (live && wreck > w0 + .04 && group.parent) for (let i = 0; i < 2; i++) scrap(i ? 'l' : 'rt');
     const wk = wreck > 0 ? .3 + .7 * wreck : 0, ke = live ? 1 - Math.exp(-dt * 14) : 1; eff.f += (Math.max(dmg.f, wk) - eff.f) * ke; eff.r += (Math.max(dmg.r, wk * .92) - eff.r) * ke; eff.l += (Math.max(dmg.l, wk * .85) - eff.l) * ke; eff.rt += (Math.max(dmg.rt, wk * .9) - eff.rt) * ke;
     U.uDmg.value.set(eff.f < .004 ? 0 : eff.f, eff.r < .004 ? 0 : eff.r, eff.l < .004 ? 0 : eff.l, eff.rt < .004 ? 0 : eff.rt); U.uWreck.value += (wreck - U.uWreck.value) * ke; if (U.uWreck.value < .004) U.uWreck.value = 0;
-    aF = (aF + speed / R * dt) % 6.283185307; aR = (aR + (Number.isFinite(st.wheelSpin) ? st.wheelSpin : speed / R) * dt) % 6.283185307;
+    // колесо не может на экране прокручиваться больше, чем на полспицы за кадр, иначе кажется, что оно стоит или крутится назад; дальше скорость показывает смаз
+    const wf = sgn * speed / R, wr = Number.isFinite(st.wheelSpin) ? st.wheelSpin : wf, turn = (w, m) => Math.sign(w) * m * (1 - Math.exp(-Math.abs(w) * dt / m)); aF = (aF + turn(wf, SPOKE[c.wheel] * .3)) % 6.283185307; aR = (aR + turn(wr, SPOKE[c.wheel] * .4)) % 6.283185307; spinF += (Math.abs(wf) - spinF) * kr; spinR += (Math.abs(wr) - spinR) * kr; blurs();
     brakeK += ((st.brake ? 1 : 0) - brakeK) * (1 - Math.exp(-dt * 25)); pop = clamp(pop + (night > .3 ? dt : -dt) * 1.6, 0, 1); U.uNight.value = night;
     demo = Math.max(0, demo - dt); const ft = Math.max(clamp(num(st.flame), 0, 1), demo > 0 ? .75 : 0); fl = ft > fl ? ft : fl + (ft - fl) * (1 - Math.exp(-dt * 16)); U.uFlame.value = fl; glowColor();
     drops(dt); plant(1 - Math.exp(-dt * 30)); pose(); conform(); live = !!group.parent;
