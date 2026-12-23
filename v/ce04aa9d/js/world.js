@@ -7,6 +7,8 @@ import { buildRoad, buildRails } from './world/road.js';
 import { buildProps, planProps, signAtlas } from './world/props.js';
 import { buildVeg } from './world/veg.js';
 import { buildDream } from './world/dream.js';
+import { buildTunnels } from './world/tunnel.js';
+import { buildBeasts } from './world/beasts.js';
 import { buildCircuit } from './world/circuit.js';
 import { createParking } from './world/parking.js';
 import { buildWeather } from './world/weather.js';
@@ -47,16 +49,16 @@ export function createWorld(scene, renderer, track, opt = {}) {
   const A = analyze(track, road), plan = planProps(ctx, track, A, road), sky = buildSky(ctx, group, track, A), S = sky.S;
   const terrain = buildTerrain(ctx, group, track, A, bu, bio.litter), ribbon = buildRoad(ctx, group, track, A, bu, bio.litter);
   const propMat = ctx.toon('prop', { vertexColors: true, map: shared('signs' + track.id, () => signAtlas(track)), alphaTest: 0.5, side: THREE.DoubleSide }, { vPars: 'attribute float aEmit;varying float vEm;', vEnd: 'vEm=aEmit;', fPars: 'varying float vEm;', color: 'gEmit=vEm;diffuseColor.rgb*=.86+.28*texture2D(uNoise,vec2(vWP.x+vWP.z,vWP.y*1.4)/3.3).r;diffuseColor.rgb=mix(diffuseColor.rgb,SNOWC,uSnow*smoothstep(.55,.85,wN.y)*step(gEmit,.5))*(1.-uWet*.2);', out: 'outgoingLight+=diffuseColor.rgb*gEmit*(.1+uNightK*1.05);' });
-  const rails = buildRails(ctx, group, track, propMat), props = buildProps(ctx, group, track, A, road, propMat, plan), veg = buildVeg(ctx, group, track, A, bu, road), wx = buildWeather(ctx, group, track), train = buildTrain(ctx, group, track, A, propMat), extra = [track.pts.some((p) => p.br) && buildDream(ctx, group, track, A, propMat), track.style === 'circuit' && buildCircuit(ctx, group, track, A, road, propMat)].filter(Boolean);
+  const rails = buildRails(ctx, group, track, propMat), props = buildProps(ctx, group, track, A, road, propMat, plan), veg = buildVeg(ctx, group, track, A, bu, road), wx = buildWeather(ctx, group, track), train = buildTrain(ctx, group, track, A, propMat), extra = [track.pts.some((p) => p.br) && buildDream(ctx, group, track, A, propMat), track.pts.some((p) => p.tn) && buildTunnels(ctx, group, track, A, propMat), buildBeasts(ctx, group, track, A), track.style === 'circuit' && buildCircuit(ctx, group, track, A, road, propMat)].filter(Boolean);
 
   const sun = new THREE.DirectionalLight('#fff', 3), hemi = new THREE.HemisphereLight('#fff', '#888', 1.5), SZ = low ? 26 : 34, MAP = low || PHONE ? 1024 : 2048; sun.castShadow = true; sun.shadow.mapSize.set(MAP, MAP);
   Object.assign(sun.shadow.camera, { left: -SZ, right: SZ, top: SZ, bottom: -SZ, near: 1, far: 230 }); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.05; sun.shadow.camera.updateProjectionMatrix(); group.add(sun, sun.target, hemi); scene.add(group);
 
-  let time = 'day', weather = 'clear', wind = 1, flashT = 0, nextBolt = 5, baseSun = 1, baseHemi = 1, t = 0, fi = 0, lampTick = 0, see = 0, first = true, wasRain = false, nextMet = 4; const L = new THREE.Vector3(), Lx = new THREE.Vector3(), Ly = new THREE.Vector3(), c = new THREE.Vector3(), pc = new THREE.Vector3(), vel = new THREE.Vector3(), fwd = new THREE.Vector3(), g1 = new THREE.Color(), q = new THREE.Color();
+  let time = 'day', weather = 'clear', wind = 1, flashT = 0, nextBolt = 5, baseSun = 1, baseHemi = 1, t = 0, fi = 0, lampTick = 0, see = 0, first = true, wasRain = false, nextMet = 4, inT = false; const L = new THREE.Vector3(), Lx = new THREE.Vector3(), Ly = new THREE.Vector3(), c = new THREE.Vector3(), pc = new THREE.Vector3(), vel = new THREE.Vector3(), fwd = new THREE.Vector3(), g1 = new THREE.Color(), q = new THREE.Color();
   const lampD = new Float32Array(ctx.nLamp), lampI = new Int32Array(ctx.nLamp);
   const api = { wet: 0, nightK: 0, sun, trees: veg.trees, setMood, setSeeThrough: (k) => { see = Math.min(1, Math.max(0, +k || 0)); }, lampAt: (x, z) => ctx.field.ground(x, z), breakRail: rails.break, resetRails: rails.reset, update, dispose };
 
-  function setMood(tm, we) {
+  function setMood(tm, we) { inT = false;
     const snowB = track.biome === 'snow'; time = TIME[tm] ? tm : 'day'; weather = WEATHER[we] ? we : 'clear'; const T = TIME[time], W = WEATHER[weather], bliz = snowB && weather === 'storm'; g1.set(GREY[time]).multiplyScalar(W.dark); const night = time === 'night';
     const set = (u, col, k = 1) => u.value.set(col).lerp(q.copy(g1).multiplyScalar(k), W.m);
     const lift = weather === 'fog' || weather === 'snow' ? 1.45 : 1; set(U.uSky0, T.sky[0], 0.55 * lift); set(U.uSky1, T.sky[1], 0.75 * lift); set(U.uSky2, T.sky[2], 1.0 * lift); set(U.uSky3, T.sky[3], 1.25 * lift); set(U.uFogCol, T.haze, 1.1 * lift); set(U.uFogSun, T.hazeSun, 1.25 * lift);
@@ -69,7 +71,7 @@ export function createWorld(scene, renderer, track, opt = {}) {
     L.fromArray(T.ld).normalize(); Lx.set(0, 1, 0).cross(L).normalize(); Ly.crossVectors(L, Lx); sun.shadow.intensity = weather === 'clear' ? 0.92 : 0.6;
     scene.background.copy(U.uFogCol.value); scene.fog.color.copy(U.uFogCol.value); scene.fog.near = 10; scene.fog.far = 1.7 / U.uFogD.value;
     const isRain = weather === 'rain' || (storm && !bliz), isSnow = weather === 'snow' || bliz || (snowB && weather !== 'rain'); wx.rain.visible = wx.splash.visible = isRain; wx.snow.visible = isSnow; wx.uAmt.value = isSnow && weather === 'clear' ? 0.55 : 1; wx.petals.visible = !snowB && weather !== 'snow'; wx.uPCol.value.set(bio.p[0]); wx.uPCol2.value.set(bio.p[1]); wx.uLeafy.value = bio.leafy; wx.snow.geometry.instanceCount = (low ? 1300 : 3400) * (weather === 'clear' ? 0.3 : 1) | 0;
-    wx.fly.visible = night && !isRain && weather !== 'snow' && !bliz; wx.uIce.value = snowB ? 1 : 0; wx.birds.visible = !night && !isRain && !bliz; wx.gust.visible = weather !== 'fog'; wx.mist.material.uniforms.uMistA.value = weather === 'clear' ? (night ? 0.34 : 0.55) : 0.7; S.uBow.value = weather === 'clear' && !night && (wasRain || time === 'dawn') ? (wasRain ? 1 : 0.45) : 0; wasRain = isRain; S.uMet.value.w = 0; nextMet = 2;
+    wx.fly.visible = night && !isRain && weather !== 'snow' && !bliz; wx.uIce.value = snowB ? 1 : 0; wx.birds.visible = false && !night && !isRain && !bliz; wx.gust.visible = weather !== 'fog'; wx.mist.material.uniforms.uMistA.value = weather === 'clear' ? (night ? 0.34 : 0.55) : 0.7; S.uBow.value = weather === 'clear' && !night && (wasRain || time === 'dawn') ? (wasRain ? 1 : 0.45) : 0; wasRain = isRain; S.uMet.value.w = 0; nextMet = 2;
     const D = scene.userData; (D.sunDir || (D.sunDir = new THREE.Vector3())).copy(U.uSunDir.value); (D.sunCol || (D.sunCol = new THREE.Color())).set(night ? T.rim : T.hazeSun); D.sunK = (night ? 0.1 : time === 'day' ? 0.5 : 1) * (weather === 'clear' ? 1 : weather === 'fog' ? 0.35 : 0); D.time = time; D.weather = weather;
     flashT = 0; U.uFlash.value = 0; S.uBolt.value.z = 0; nextBolt = 2.5; first = true;
   }
@@ -89,6 +91,7 @@ export function createWorld(scene, renderer, track, opt = {}) {
     if (--lampTick <= 0) { lampTick = 6; const n = ctx.nLamp, l = props.lamps; for (let k = 0; k < n; k++) { lampD[k] = 1e9; lampI[k] = -1; } for (let j = 0; j < l.length; j++) { const dx = l[j][0] - c.x - fwd.x * 35, dz = l[j][2] - c.z - fwd.z * 35, d = dx * dx + dz * dz; for (let k = 0; k < n; k++) if (d < lampD[k]) { for (let m = n - 1; m > k; m--) { lampD[m] = lampD[m - 1]; lampI[m] = lampI[m - 1]; } lampD[k] = d; lampI[k] = j; break; } } for (let k = 0; k < n; k++) { const v = U.uLamp.value[k]; if (lampI[k] < 0) v.w = 0; else { const a = l[lampI[k]], f = Math.sqrt(lampD[k]); v.set(a[0], a[1], a[2], a[3] * 1.35 * Math.min(1, Math.max(0, (160 - f) / 50))); } } }
     if (S.uStar.value > 0 && weather === 'clear') { const m = S.uMet.value; if (m.w > 0) m.w = Math.max(0, m.w - dt * 1.1); else if ((nextMet -= dt) < 0) { nextMet = 3 + Math.random() * 8; m.set(Math.atan2(fwd.x, -fwd.z) + (Math.random() - 0.5) * 1.6, 0.3 + Math.random() * 0.4, Math.random() < 0.5 ? 1 : -1, 1); } }
     { const fd = U.uFogD.value, far = Math.min(1500, 2.1 / fd), half = Math.atan(1 / camera.projectionMatrix.elements[0]); terrain.update(c.x, c.z, Math.max(420, far * 1.3)); ribbon.update(c.x, c.z, Math.min(far, 900)); props.update(c.x, c.z, Math.min(far, low ? 420 : 700)); for (const e of extra) e.update(c.x, c.z, Math.min(far, 700)); veg.update(c.x, c.z, fwd.x, fwd.z, half, Math.min(low ? 420 : 950, 1.35 / fd)); } train.update(t);
+    { const T = !!track.pts[fi]?.tn; if (T !== inT) { inT = T; for (const m of [wx.rain, wx.splash, wx.snow, wx.petals, wx.fly, wx.mist, wx.gust]) if (T) { m.userData.on = m.visible; m.visible = false; } else m.visible = m.userData.on ?? m.visible; } } // в туннеле ни дождя, ни снега
     rails.update(dt, A.ht); wx.update(dt, t, wind, vel.x, vel.y, vel.z, fi, c.x, c.z, fwd.x, fwd.z);
   }
 

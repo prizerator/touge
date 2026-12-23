@@ -199,7 +199,7 @@ export function buildBody(cfg, bare = false) { // bare — без сидений
   sides(sd => {
     const yb = S.bumpF.y1 + .012, yn = yT(-hl) - S.rr * .6, L = sd > 0 ? 2 : 1, T = sd > 0 ? 4 : 3, ST = sd > 0 ? 6 : 5, lens = { cell: 'lens', lamp: L, line: 0 };
     const black = (a, b, y0, y1, r = .015, op = 0, off = .006, nu = 5) => patch(sd, rect(a, b, y0, y1), { off, open: op, nu, r, m: { col: DARK, gloss: .15, line: 0 } });
-    const head = (c, o) => { const p = patch(sd, c, { nu: 3, off: .014, base: -.01, edge: { col: CHROME }, ...o, m: { ...lens, ...(o.m || {}) } }); heads.push([...p, L, o.glow || 1]); };
+    const head = (c, o) => { const p = patch(sd, c, { nu: 3, off: .014, base: -.01, edge: { col: CHROME }, ...o, m: { ...lens, ...(o.m || {}) } }); heads.push([...p.slice(0, 3), L, o.glow || 1]); };
     const t = S.head.type;
     if (t === 'pop') { // hachi: щель решётки + коробочки фар
       black(fx(.72), len, yb + .02, yn - .025, .02, 2); patch(sd, rect(fx(.36), len, yb + .035, yn - .04), { off: .012, open: 2, nu: 3, r: .008, m: { cell: 'mesh', gloss: .2, line: 0 } });
@@ -234,7 +234,7 @@ export function buildBody(cfg, bare = false) { // bare — без сидений
       patch(sd, rect(fx(1.03), fx(.83), yb + .02, yn - .02), { off: .01, nu: 3, r: .01, m: { col: '#ff9d2e', cell: 'ribs', line: 0 } });
     }
     // корма
-    const rb = S.bumpR.y1 + .02, rt = yT(hl) - S.rr - .012, tail = (c, o = {}) => { const p = patch(sd, c, { nu: 4, off: .014, base: -.01, r: .012, ...o, m: { cell: 'ribs', line: 0, col: '#d41c26', lamp: T, ...(o.m || {}) } }); if (!o.noglow) tails.push([...p, T]); };
+    const rb = S.bumpR.y1 + .02, rt = yT(hl) - S.rr - .012, tail = (c, o = {}) => { const p = patch(sd, c, { nu: 4, off: .014, base: -.01, r: .012, ...o, m: { cell: 'ribs', line: 0, col: '#d41c26', lamp: T, ...(o.m || {}) } }); if (!o.noglow) tails.push([...p.slice(0, 3), T]); };
     const tt = S.tail.type, amber = '#ff9d2e', white = '#f1f1ec';
     if (tt === 'bar') { black(0, .78, rb, rt, .02, 1, .006, 8); tail(rect(.36, .62, rb + .025, rt - .02)); tail(rect(.6, .76, rb + .025, rt - .02), { m: { lamp: ST, col: '#b8141f' }, noglow: 1 }); patch(sd, rect(.36, .6, rb + .028, rb + .075), { off: .017, nu: 2, r: 0, m: { col: amber, cell: 'ribs', line: 0 } }); patch(sd, rect(.26, .345, rb + .03, rt - .03), { off: .014, nu: 2, r: .01, m: { col: white, cell: 'ribs', line: 0 } }); }
     else if (tt === 'wide') { black(0, .82, rb, rt, .02, 1, .006, 8); tail(rect(0, .4, rb + .03, rt - .03), { open: 1, noglow: 1, m: { lamp: T } }); tail(rect(.42, .79, rb + .02, rt - .1), { m: { lamp: ST } }); tail(rect(.42, .79, rt - .085, rt - .018), { m: { lamp: T } }); patch(sd, rect(.64, .79, rb + .02, rb + .06), { off: .018, nu: 2, r: 0, m: { col: amber, cell: 'ribs', line: 0 } }); }
@@ -256,7 +256,8 @@ export function buildBody(cfg, bare = false) { // bare — без сидений
     B.box(mx * sd, my, mz, .19, .115, .085, mp, { bev: .022, xf: p => { p[2] += (Math.abs(p[0]) - mx) * .25; return p; } });
     B.box((mx - .1) * sd, my - .06, mz + .01, .1, .035, .05, mp); B.quad(...[[-.075, -.042], [.075, -.042], [.075, .042], [-.075, .042]].map(([a, b]) => [mx * sd + a, my + b, mz + .0445 + a * sd * .25]), [0, 0, 1], { col: '#9fc4e0', part: MIRR(sd), line: 0 });
     // выхлоп
-    if (sd > 0 || S.twinPipe) { pipes.push([.5 * sd, .235, hl + .05]); B.lathe(kit === 'stock' ? [[-.2, .03], [.03, .03], [.03, .023], [-.1, .023]] : [[-.25, .052], [.05, .056], [.05, .044], [-.1, .044]], 12, [.5 * sd, .235, hl - .0], 'z', [{ col: '#aeb4c0', part: 13 }, { col: '#e8ecf2', part: 13 }, { ...dark, part: 13 }], 1); }
+    // конец трубы торчит за бампер, внутри глухое тёмное дно — обвес сквозь трубу не виден
+    if (sd > 0 || S.twinPipe) { const ze = hl + S.bumpR.off + (kit === 'stock' ? .055 : .08), r = kit === 'stock' ? .031 : .055, q = r * .78, pm = { ...dark, part: 13 }; pipes.push([.5 * sd, .235, ze + .01]); B.lathe([[-.34, r * .94], [0, r], [0, q], [-.03, q], [-.03, 0]], 14, [.5 * sd, .235, ze], 'z', [{ col: '#aeb4c0', part: 13 }, { col: '#e8ecf2', part: 13 }, pm, pm], 1); }
   });
 
   // --- кабина

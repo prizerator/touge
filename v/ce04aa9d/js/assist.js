@@ -14,7 +14,7 @@ export class Thumb {
     this.jam = v < 1.6 && c.grounded && !c.tumble ? (this.jam || 0) + dt : 0; if (this.jam > 0.9) { this.back = 1.1; this.jam = 0; }
     if (this.back > 0) { this.back -= dt; const p = c.pr, e = Math.atan2(Math.sin(p.th - c.yaw), Math.cos(p.th - c.yaw)); inp.hb = false; inp.thr = 0; inp.brk = 1; inp.steer = clamp(-e * 2, -1, 1); this.w = 0; return; }
     let thr = clamp((vs + 1.5 - v) * 0.4, 0, 1), brk = clamp((v - vs - 1.5) * 0.12, 0, 0.55);
-    if (held) { thr = v > vs ? 0 : 0.45; brk *= 0.6; if (this.t > 0.45 && c.d > 0.7) inp.hb = v > vs - 1; } // удар ручником, дальше занос держится сам и гасит скорость
+    if (held) { thr = v > vs + 1 ? 0 : 0.8; brk *= 0.6; if (this.t > 0.45 && c.d > 0.7) inp.hb = v > vs - 1; } // удар ручником, дальше занос держится сам и гасит скорость
     else if (sl) { thr = Math.min(thr, v > 15 ? 0.55 : 0.95); brk *= 0.5; }
     if (c.boost > 0) { thr = 1; brk = 0; }
     this.w += (thr - this.w) * Math.min(1, dt * (thr < this.w ? 9 : 5)); inp.thr = this.w; inp.brk = brk > 0.06 ? brk : 0;
