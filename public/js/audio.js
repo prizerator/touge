@@ -59,6 +59,7 @@ export const snd = {
   yell(n, g = 1) { if (g <= 0.03 || !ctx) return; const go = () => play('y_' + n, 0.95 * g, 0.97 + Math.random() * 0.06); if (S['y_' + n]) return go(); fetch(`sfx/yell/${n}.mp3`).then((r) => r.arrayBuffer()).then((b) => ctx.decodeAudioData(b)).then((b) => { S['y_' + n] = b; go(); }).catch(() => {}); },
   nori() { if (!ctx) return; burst(1100, 1.4, 0.35, 0.45, 'bandpass', 380); },
   nitro() { if (!ctx || play('nitro', 0.7)) return; burst(1200, 0.5, 1.6, 0.6, 'bandpass', 4200); },
+  whoosh(g = 1, up = 1) { if (!ctx) return; burst(500, 0.9, 0.3, 0.5 * g, 'bandpass', 2600 * up); setTimeout(() => burst(2400 * up, 0.9, 0.28, 0.32 * g, 'bandpass', 420), 90); },
   cone() { if (!ctx || play('cone', 0.7, 0.85 + Math.random() * 0.3)) return; burst(500, 1.2, 0.09, 0.5, 'lowpass', 160); tone(190, 0.1, 0.3, 'square', 90); },
   pop() { if (play(any('bang_street', 3), 0.3, 0.9 + Math.random() * 0.25)) { play('blow', 0.32, 0.95 + Math.random() * 0.12); return; } burst(900, 0.8, 0.09, 0.5, 'lowpass', 200); setTimeout(() => burst(1300, 1, 0.07, 0.35, 'lowpass', 260), 70); },
   scrape() { burst(3300, 3, 0.09, 0.16); },

@@ -12,7 +12,8 @@ function safe(m) {
   switch (m?.t) {
     case 'hi': return { t: 'hi', id: m.id | 0 }; case 'pong': return { t: 'pong', a: +m.a || 0, now: +m.now || 0 }; case 'end': return { t: 'end' }; case 'bye': return { t: 'bye' }; case 'left': return { t: 'left', id: m.id | 0 }; case 'err': return { t: 'err', m: str(m.m, 60) };
     case 'room': return Array.isArray(m.players) ? { t: 'room', code: str(m.code, 6), host: m.host | 0, set: cleanSet(m.set), phase: m.phase === 'race' ? 'race' : 'lobby', players: m.players.slice(0, 4).map((p) => ({ id: p.id | 0, name: str(p.name, 14), cfg: cleanCfg(p.cfg), res: p.res ? nums(p.res) : null, away: !!p.away, where: WHERE.includes(p.where) ? p.where : '', ride: !!p.ride })) } : null;
-    case 'go': return Array.isArray(m.order) ? { t: 'go', at: +m.at || 0, n: +m.n || 0, set: cleanSet(m.set), order: m.order.slice(0, 4).map((x) => x | 0) } : null;
+    case 'skip': return { t: 'skip', at: +m.at || 0, n: m.n | 0, of: m.of | 0 };
+    case 'go': return Array.isArray(m.order) ? { t: 'go', at: +m.at || 0, n: +m.n || 0, film: +m.film || 0, set: cleanSet(m.set), order: m.order.slice(0, 4).map((x) => x | 0) } : null;
     case 's': return Array.isArray(m.d) && m.d.length <= 24 && m.d.every(Number.isFinite) ? { t: 's', id: m.id | 0, d: m.d } : null;
     case 'ev': return { t: 'ev', id: m.id | 0, k: str(m.k, 8), a: +m.a || 0, b: +m.b || 0, c: +m.c || 0 };
   }

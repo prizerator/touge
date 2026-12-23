@@ -29,6 +29,27 @@
     "on": "[data-a=start]"
    },
    {
+    "js": "new Promise(r=>{const i=setInterval(()=>{if(__g.state==='race'&&__g.raceT>-10){clearInterval(i);r('заставка '+!document.querySelector('#intro').hidden+' T '+__g.raceT.toFixed(1))}},20);setTimeout(()=>r('TIMEOUT intro'),15000)})"
+   },
+   {
+    "wait": 0.2
+   },
+   {
+    "on": "#intro button"
+   },
+   {
+    "wait": 0.4
+   },
+   {
+    "js": "'после первого: '+document.querySelector('#intro button').textContent+' T '+__g.raceT.toFixed(1)"
+   },
+   {
+    "wait": 0.8
+   },
+   {
+    "js": "'после обоих: заставка '+!document.querySelector('#intro').hidden+' T '+__g.raceT.toFixed(1)"
+   },
+   {
     "js": "new Promise(r=>{const i=setInterval(()=>{try{if(window.__g&&(__g.raceT>0.3)){clearInterval(i);r('ok __g.raceT>0.3')}}catch(e){}},30);setTimeout(()=>{clearInterval(i);r('TIMEOUT __g.raceT>0.3 '+document.querySelector('#toast')?.textContent)},22000)})"
    },
    {
@@ -79,6 +100,21 @@
    },
    {
     "js": "new Promise(r=>{const i=setInterval(()=>{try{if(window.__g&&(__g.net.room&&document.querySelector('[data-a=garage]'))){clearInterval(i);r('ok __g.net.room&&document.querySelector([d')}}catch(e){}},30);setTimeout(()=>{clearInterval(i);r('TIMEOUT __g.net.room&&document.querySelector([data-a=garage]) '+document.querySelector('#toast')?.textContent)},40000)})"
+   },
+   {
+    "js": "new Promise(r=>{const i=setInterval(()=>{if(__g.state==='race'&&__g.raceT>-10){clearInterval(i);r('заставка '+!document.querySelector('#intro').hidden+' T '+__g.raceT.toFixed(1))}},20);setTimeout(()=>r('TIMEOUT intro'),15000)})"
+   },
+   {
+    "wait": 1.6
+   },
+   {
+    "on": "#intro button"
+   },
+   {
+    "wait": 0.8
+   },
+   {
+    "js": "'после обоих: заставка '+!document.querySelector('#intro').hidden+' T '+__g.raceT.toFixed(1)"
    },
    {
     "js": "new Promise(r=>{const i=setInterval(()=>{try{if(window.__g&&(__g.raceT>0.3)){clearInterval(i);r('ok __g.raceT>0.3')}}catch(e){}},30);setTimeout(()=>{clearInterval(i);r('TIMEOUT __g.raceT>0.3 '+document.querySelector('#toast')?.textContent)},22000)})"

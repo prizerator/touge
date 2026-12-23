@@ -18,6 +18,8 @@ export function dragLayout(tr, hard) {
   // попутные: место зависит только от времени гонки, поэтому у всех игроков одинаково; at — когда к ним подъезжают
   const add = (s0, s1, n) => { for (let k = 0; k < n; k++) { const h = Math.abs(Math.sin((s0 + k * 71.3) * 12.9898) * 43758.5) % 1, s = s0 + (s1 - s0) * (k + 0.5) / n; cars.push({ s0: s, lane: (k * 3 + (h * 4 | 0)) % 4, v: 7 + h * 4, at: s / (hard ? 86 : 72) + 5, kind: h < 0.35 ? 1 : 0 }); } };
   add(330, 470, hard ? 3 : 2); add(800, 1000, hard ? 5 : 3); add(1700, 2240, hard ? 9 : 6); add(2560, 2680, hard ? 3 : 2);
+  // пары машин вровень: между ними можно проскочить
+  for (const [s, l] of (hard ? [[250, 1], [905, 0], [1900, 1]] : [[250, 1], [905, 0], [1930, 0]])) for (const q of [l, l + 2]) cars.push({ s0: s, lane: q, v: 9, at: s / (hard ? 86 : 72) + 5, kind: 0 });
   return { loops, ramps, cars, hw, L };
 }
 export const carS = (q, t) => { const d = q.v * (t - q.at); return Math.abs(d) < 70 ? q.s0 + d : -1e4; }; // вне своего отрезка машины нет
@@ -33,7 +35,7 @@ export function pose(tr, D, u, lat, up = 0) {
 }
 export class DragCar extends Car {
   constructor(tr, stats) { super(tr, stats); this.drag = true; this.D = tr.drag; }
-  place(i, lat) { super.place(i, lat); this.u = i * 2; this.lat = clamp(lat, -9, 9); this.v = 0; this.vl = 0; this.gear = 1; this.rpm = 0.15; this.go = false; this.nos = 1; this.nosT = 0; this.pow = 0; this.bog = 0; this.spin = 0; this.heat = 0; this.over = 0; this.cut = 0; this.up = 0; this.uv = 0; this.airT = 0; this.perfect = 0; this.vmax = 0; this.req = 0; this.nosReq = 0; this.ghost = 0; this.clock = -9; this.loop = false; this.look = 0; this.roll = 0; this.rollV = 0; this.ry = 0; this.spun = 0; this.flip = 0; this.flipT = 0; this.barrels = 0; }
+  place(i, lat) { super.place(i, lat); this.u = i * 2; this.lat = clamp(lat, -9, 9); this.v = 0; this.vl = 0; this.gear = 1; this.rpm = 0.15; this.go = false; this.nos = 1; this.nosT = 0; this.pow = 0; this.bog = 0; this.spin = 0; this.heat = 0; this.over = 0; this.cut = 0; this.up = 0; this.uv = 0; this.airT = 0; this.perfect = 0; this.vmax = 0; this.req = 0; this.nosReq = 0; this.ghost = 0; this.clock = -9; this.loop = false; this.look = 0; this.roll = 0; this.rollV = 0; this.ry = 0; this.spun = 0; this.flip = 0; this.flipT = 0; this.barrels = 0; this.near = 0; this.nearT = 0; this.nears = 0; this.pass = [-9, 0]; this.draft = 0; this.draftT = 0; this.slingT = 0; this.ds = new Map(); }
   respawn() { this.flip = 0; this.roll = this.rollV = 0; this.lat = 0; this.vl = 0; this.ghost = 1.5; }
   topOf(g) { return DRAG.top[g - 1] * this.hot.top * (1 + (this.sTop - 1) * 0.5); }
   shift() { this.req = 1; }
@@ -56,9 +58,12 @@ export class DragCar extends Car {
     // тяга
     const tq = q < 0.3 ? 0.62 + q : q < 0.9 ? 0.92 + 0.08 * Math.sin((q - 0.3) * 2.6) : q < 1 ? 1 - (q - 0.9) * 2.2 : 0; let ax = 0;
     if (!air) {
-      if (inp.thr > 0 && this.cut <= 0) ax += inp.thr * T.a * this.hot.pow ** 0.7 * this.pw * this.sAcc * (T.top[0] / T.top[this.gear - 1]) ** 1.12 * tq * (this.pow > 0 ? 1.3 : 1) * (this.bog > 0 ? 0.5 : 1) * (this.spin > 0 ? 0.4 : 1) * (this.over > 0 ? 0.35 : 1) * (this.gear < 3 ? 1 - 0.12 * this.wet : 1) * (this.tow ? 1.08 : 1);
-      if (q > 1.01 && this.nosT <= 0) ax -= 7 * (q - 1) + 1; if (inp.brk > 0) ax -= 21 * inp.brk; if (!inp.thr) ax -= 1.6;
+      if (inp.thr > 0 && this.cut <= 0) ax += inp.thr * T.a * this.hot.pow ** 0.7 * this.pw * this.sAcc * (T.top[0] / T.top[this.gear - 1]) ** 1.12 * tq * (this.pow > 0 ? 1.3 : 1) * (this.bog > 0 ? 0.5 : 1) * (this.spin > 0 ? 0.4 : 1) * (this.over > 0 ? 0.35 : 1) * (this.gear < 3 ? 1 - 0.12 * this.wet : 1) * (this.tow ? 1.1 : 1);
+      if (q > 1.01 && this.nosT <= 0 && this.slingT <= 0) ax -= 7 * (q - 1) + 1; if (inp.brk > 0) ax -= 21 * inp.brk; if (!inp.thr) ax -= 1.6;
     }
+    // хвост соперника: копим, вышел из-за него — рывок
+    if (this.tow && !this.flip) { this.draft = Math.min(1, this.draft + dt / 1.5); this.draftT = 0.25; } else if ((this.draftT -= dt) <= 0 && this.draft > 0) { if (this.draft > 0.4) { this.slingT = 0.5 + this.draft; ev.push({ k: 'sling' }); } this.draft = 0; }
+    this.slingT = Math.max(0, this.slingT - dt); if (this.slingT > 0 && this.nosT <= 0 && !air) ax += 6 * (q > 1.12 ? 0 : 1);
     if (this.nosT > 0) ax += T.nos * (q > 1.12 ? 0 : 1); ax -= this.v * this.v * 0.0003; if (w0.k >= 0) ax -= 9.8 * Math.sin(w0.a) + this.v * 0.14; else { const p = this.track.pts[clamp(Math.floor(w0.s / 2), 0, this.track.n - 1)]; ax += 9.8 * p.grade; }
     this.v = Math.max(0, this.v + ax * dt); if (w0.k >= 0) this.v = Math.max(28, this.v); this.vmax = Math.max(this.vmax, this.v); this.boost = this.nosT;
     // руль: перестроение
@@ -96,9 +101,25 @@ export class DragCar extends Car {
     } else { this.up = this.uv = this.ry = 0; this.roll *= 1 - Math.min(1, dt * 8); }
     if (w.k >= 0 && !this.loop) ev.push({ k: 'loop' }); if (w.k < 0 && this.loop) { this.charge(0.5); ev.push({ k: 'looped' }); } this.loop = w.k >= 0;
     // попутные машины
-    if (w.k < 0 && this.ghost <= 0 && this.up < 1.6) for (const q of D.cars) { const cs = carS(q, this.clock); if (Math.abs(cs - s) > (q.kind ? 6 : 4.6) || Math.abs(LANES[q.lane] * D.hw - this.lat) > 1.95) continue; this.v *= 0.52; this.ghost = 1.4; this.nosT = 0; this.vl += (Math.sign(this.lat - LANES[q.lane] * D.hw) || 1) * 7; this.hitT = 1.5; this.hurt('f', 0.3, Math.sign(LANES[q.lane] * D.hw - this.lat)); ev.push({ k: 'hit', v: 11, car: 1 }); break; }
+    if (w.k < 0 && this.ghost <= 0 && this.up < 1.6) for (const q of D.cars) { const cs = carS(q, this.clock); if (Math.abs(cs - s) > (q.kind ? 6 : 4.6) || Math.abs(LANES[q.lane] * D.hw - this.lat) > 1.95) continue; this.v *= 0.52; this.near = 0; this.draft = 0; this.ghost = 1.4; this.nosT = 0; this.vl += (Math.sign(this.lat - LANES[q.lane] * D.hw) || 1) * 7; this.hitT = 1.5; this.hurt('f', 0.3, Math.sign(LANES[q.lane] * D.hw - this.lat)); ev.push({ k: 'hit', v: 11, car: 1 }); break; }
+    // впритирку: обогнал попутную и не задел — нитро, чем ближе и быстрее, тем больше; подряд — серия
+    if ((this.nearT -= dt) <= 0) this.near = 0; if (this.flip) this.near = 0;
+    if (w.k < 0) for (const q of D.cars) {
+      const cs = carS(q, this.clock), d = cs - s, was = this.ds.get(q); this.ds.set(q, d); if (!(was > 0 && was < 12 && d <= 0) || this.ghost > 0 || this.up > 1.6 || this.v < 20) continue;
+      const dl = LANES[q.lane] * D.hw - this.lat, a = Math.abs(dl), sd = Math.sign(dl), fast = clamp(this.v / 65, 0.4, 1.2);
+      if (a < 4.8 && this.clock - this.pass[0] < 0.4 && this.pass[1] === -sd) { this.near++; this.nears++; this.nearT = 7; this.charge(this.gain ?? 1); ev.push({ k: 'needle', n: this.near }); this.pass = [-9, 0]; continue; }
+      if (a < 4.8) this.pass = [this.clock, sd]; if (a > 3.3) continue;
+      this.near++; this.nears++; this.nearT = 7; this.charge((this.gain ?? 1) * (0.14 + 0.2 * (3.3 - a) / 1.35) * fast * Math.min(2, 1 + (this.near - 1) * 0.25)); ev.push({ k: 'near', n: this.near, sd });
+    }
     this.show(dt, ax);
   }
+  // заставка перед стартом: t — секунды от её начала, n — место в ряду. Подкатывает к линии, газует, жжёт резину
+  intro(dt, t, n) {
+    const q = clamp((t - n * 0.2) / 3.1, 0, 1), was = this.it ?? t; this.it = t; this.u = 24 - 11 * (1 - q) ** 2; this.v = q < 1 ? 22 * (1 - q) / 3.1 : 0; const b = t > 4.8 + n * 0.12 && t < 6.9, z = t - n * 0.13;
+    for (const k of [2.15, 2.4, 2.85, 3.1, 3.25, 3.9, 4.4, 5.6, 6.3, 6.85]) if (was - n * 0.13 < k && z >= k) this.events.push({ k: 'bang', v: 1, q: Math.random(), big: 1 });
+    this.thr = b ? 1 : (z > 2 && z < 3.4) || (z > 3.8 && z < 4.5) ? 0.5 + 0.5 * Math.sin(z * 14) : 0.15; this.rpm += ((b ? 0.98 : 0.2 + this.thr * 0.62) - this.rpm) * Math.min(1, dt * 9); this.burn = b ? 1 : 0; this.spin = b ? 0.1 : 0; this.bodyPitch = b ? Math.sin(t * 60) * 0.006 : this.bodyPitch; this.show(dt, this.v > 0.4 ? -4 : 0); this.spin = 0; this.limiting = false;
+  }
+  ready() { this.it = undefined; this.u = 24; this.v = 0; this.burn = 0; this.spin = 0; this.rpm = 0.15; this.show(1 / 120, 0); }
   pop(dt) { this.limT -= dt; if (this.limT <= 0) { this.limT = 0.16; this.events.push({ k: 'bang', v: 0.6, q: Math.random() }); } }
   show(dt, ax) {
     const o = pose(this.track, this.D, this.u, this.lat, this.up > 0 ? this.up : this.ry || 0); if (o.i > this.track.n - 6) this.v = 0; const slope = o.a ? 0 : this.up > 0 ? clamp(this.uv / Math.max(20, this.v), -0.12, 0.2) : (this.ry || 0) > 0.05 ? 0.16 : 0; this.nose = (this.nose || 0) + (slope - (this.nose || 0)) * Math.min(1, dt * 9);
@@ -117,7 +138,7 @@ export class DragBot {
   constructor(skill = 0.7, seed = 1) { this.sk = skill; this.sd = seed * 7.13; this.g = 0; this.t = 0; this.inp = { steer: 0, thr: 1, brk: 0, hb: false }; this.lane = null; this.l1 = DRAG.launch[0] + 0.09 + this.rnd() * (1 - skill) * 0.32; }
   rnd() { this.sd = (this.sd * 16.807 + 3.17) % 101.3; return this.sd / 101.3 * 2 - 1; }
   think(dt, c) {
-    const D = c.D, inp = this.inp; this.t += dt; if (!c.go) { inp.thr = c.rpm < this.l1 ? 1 : 0; return inp; } inp.thr = 1;
+    c.gain = this.sk * this.sk; const D = c.D, inp = this.inp; this.t += dt; if (!c.go) { inp.thr = c.rpm < this.l1 ? 1 : 0; return inp; } inp.thr = 1;
     if (c.gear !== this.g) { this.g = c.gear; this.at = 0.935 + this.rnd() * (1 - this.sk) * 0.24; this.lag = this.at > 0.98 ? (this.at - 0.98) * 9 : 0; }
     if (c.gear < 6 && c.up <= 0 && c.v / c.topOf(c.gear) >= Math.min(this.at, 0.985) && (this.lag -= dt) <= 0) c.shift();
     if ((this.k = (this.k || 0) - dt) < 0) { this.k = 0.12 + (1 - this.sk) * 0.3; const s = where(D, c.u).s, see = 60 + c.v * (1.1 + this.sk); let best = -1e9; LANES.forEach((q, i) => { const l = q * D.hw; let v = -Math.abs(l - c.lat) * 3; for (const o of D.cars) { const d = carS(o, c.clock) - s; if (o.lane === i && d > -8 && d < see) v -= 300 * (1 - d / see) + 40; } for (const r of D.ramps) { const d = r.s - s; if (r.big || d <= 0 || d >= see || !r.l.includes(i)) continue; if (!r.tw) v += 26 * this.sk; else v += this.sk > 0.8 && c.v > 58 && c.v < 74 && c.hot !== HOT ? 14 : -60; } if (this.others) for (const o of this.others) if (Math.abs(o.ds) < 9 && Math.abs(o.lat - l) < 2.4) v -= 60; if (v > best) { best = v; this.lane = l; } }); this.ram = D.ramps.some((r) => s > r.s - 6 && s < r.s + r.len); }
