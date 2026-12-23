@@ -23,7 +23,12 @@ export const OPTIONS = [
   o('neon', 'Underglow', [['none', 'Off'], ['blue', 'Blue'], ['pink', 'Pink'], ['green', 'Green'], ['violet', 'Violet'], ['amber', 'Amber']]),
   o('neonfx', 'Glow Mode', [['steady', 'Steady'], ['pulse', 'Pulse'], ['rainbow', 'Rainbow']]),
   o('flame', 'Exhaust Flame', [['orange', 'Orange'], ['blue', 'Blue'], ['pink', 'Pink'], ['green', 'Green']]),
+  o('tint', 'Window tint', [['clear', 'Clear'], ['smoke', 'Smoke'], ['black', 'Limo black'], ['blue', 'Blue'], ['violet', 'Violet'], ['pink', 'Pink'], ['amber', 'Amber'], ['cham', 'Chameleon']]),
+  o('cabin', 'Cabin style', [['stock', 'Standard'], ['race', 'Racing'], ['fur', 'Pink fur'], ['leo', 'Leopard'], ['vip', 'Royal'], ['rug', 'Persian rug'], ['tatami', 'Tea house'], ['cyber', 'Neon night']]),
+  o('lever', 'Handbrake', [['stock', 'Standard'], ['crab', 'Crab in resin'], ['rose', 'Rose in resin'], ['hydro', 'Drift stick'], ['katana', 'Katana'], ['skull', 'Skull'], ['daruma', 'Daruma'], ['neko', 'Lucky cat'], ['piston', 'Piston'], ['eight', 'Eight ball']]),
 ];
+// цвет стекла и плотность; у «хамелеона» цвет считает шейдер
+export const TINTS = { clear: ['#8fb4c8', .1], smoke: ['#1a1c28', .5], black: ['#07070c', .86], blue: ['#1440d8', .5], violet: ['#6a1ee0', .5], pink: ['#ff3f9e', .42], amber: ['#ff8a12', .45], cham: ['#ffffff', .58] };
 export const CARS = [
   { id: 'hachi', name: 'Hachi 86', desc: 'Pop-up eyes, tiny engine, huge heart. Slides like butter.', stats: { power: 2, grip: 3, weight: 1, drift: 5 } },
   { id: 'kaze', name: 'Kaze GT', desc: 'Long-nose night cruiser. Born for fast sweepers.', stats: { power: 5, grip: 4, weight: 4, drift: 3 } },
@@ -32,7 +37,7 @@ export const CARS = [
   { id: 'mame', name: 'Mame Kei', desc: 'Pocket rocket. Looks cute, bites hard.', stats: { power: 1, grip: 5, weight: 1, drift: 4 } },
   { id: 'kuma', name: 'Kuma V8', desc: 'Wide-hipped mountain bear. All torque, no manners.', stats: { power: 5, grip: 2, weight: 5, drift: 4 } },
 ];
-export const DEFAULT_CFG = { type: 'hachi', paint: 'white', accent: 'black', wheel: 'eight', rim: 'silver', wing: 'none', kit: 'stock', livery: 'panda', neon: 'none', neonfx: 'steady', lights: 'warm', flame: 'orange' };
+export const DEFAULT_CFG = { type: 'hachi', paint: 'white', accent: 'black', wheel: 'eight', rim: 'silver', wing: 'none', kit: 'stock', livery: 'panda', neon: 'none', neonfx: 'steady', lights: 'warm', flame: 'orange', tint: 'clear', cabin: 'stock', lever: 'stock' };
 
 export const SPECS = {
   hachi: {

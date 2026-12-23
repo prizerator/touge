@@ -76,7 +76,7 @@ export function makeShape(type, kit) {
   return { S, type, kit, hl, R, Ra, yc, len, at, sz, yT, wall, mapWall, mapTop, capY, roofY, gh, prof };
 }
 
-export function buildBody(cfg) {
+export function buildBody(cfg, bare = false) { // bare — без сидений и водителя: в гараже там подробный салон
   const M = makeShape(cfg.type, cfg.kit), { S, hl, Ra, yc, len, at, sz, yT, wall, mapWall, mapTop, capY, gh } = M, g = S.gh;
   const B = new Builder(), G = new Builder(), kit = cfg.kit, type = cfg.type;
   const paint = { map: 1 }, dark = { col: DARK, gloss: 0, line: 0 }, sides = f => { f(1); f(-1); };
@@ -199,7 +199,7 @@ export function buildBody(cfg) {
   sides(sd => {
     const yb = S.bumpF.y1 + .012, yn = yT(-hl) - S.rr * .6, L = sd > 0 ? 2 : 1, T = sd > 0 ? 4 : 3, ST = sd > 0 ? 6 : 5, lens = { cell: 'lens', lamp: L, line: 0 };
     const black = (a, b, y0, y1, r = .015, op = 0, off = .006, nu = 5) => patch(sd, rect(a, b, y0, y1), { off, open: op, nu, r, m: { col: DARK, gloss: .15, line: 0 } });
-    const head = (c, o) => { const p = patch(sd, c, { nu: 3, off: .014, base: -.01, edge: { col: CHROME }, ...o, m: { ...lens, ...(o.m || {}) } }); heads.push([...p, L, o.glow || 1]); };
+    const head = (c, o) => { const p = patch(sd, c, { nu: 3, off: .014, base: -.01, edge: { col: CHROME }, ...o, m: { ...lens, ...(o.m || {}) } }); heads.push([...p.slice(0, 3), L, o.glow || 1]); };
     const t = S.head.type;
     if (t === 'pop') { // hachi: щель решётки + коробочки фар
       black(fx(.72), len, yb + .02, yn - .025, .02, 2); patch(sd, rect(fx(.36), len, yb + .035, yn - .04), { off: .012, open: 2, nu: 3, r: .008, m: { cell: 'mesh', gloss: .2, line: 0 } });
@@ -234,7 +234,7 @@ export function buildBody(cfg) {
       patch(sd, rect(fx(1.03), fx(.83), yb + .02, yn - .02), { off: .01, nu: 3, r: .01, m: { col: '#ff9d2e', cell: 'ribs', line: 0 } });
     }
     // корма
-    const rb = S.bumpR.y1 + .02, rt = yT(hl) - S.rr - .012, tail = (c, o = {}) => { const p = patch(sd, c, { nu: 4, off: .014, base: -.01, r: .012, ...o, m: { cell: 'ribs', line: 0, col: '#d41c26', lamp: T, ...(o.m || {}) } }); if (!o.noglow) tails.push([...p, T]); };
+    const rb = S.bumpR.y1 + .02, rt = yT(hl) - S.rr - .012, tail = (c, o = {}) => { const p = patch(sd, c, { nu: 4, off: .014, base: -.01, r: .012, ...o, m: { cell: 'ribs', line: 0, col: '#d41c26', lamp: T, ...(o.m || {}) } }); if (!o.noglow) tails.push([...p.slice(0, 3), T]); };
     const tt = S.tail.type, amber = '#ff9d2e', white = '#f1f1ec';
     if (tt === 'bar') { black(0, .78, rb, rt, .02, 1, .006, 8); tail(rect(.36, .62, rb + .025, rt - .02)); tail(rect(.6, .76, rb + .025, rt - .02), { m: { lamp: ST, col: '#b8141f' }, noglow: 1 }); patch(sd, rect(.36, .6, rb + .028, rb + .075), { off: .017, nu: 2, r: 0, m: { col: amber, cell: 'ribs', line: 0 } }); patch(sd, rect(.26, .345, rb + .03, rt - .03), { off: .014, nu: 2, r: .01, m: { col: white, cell: 'ribs', line: 0 } }); }
     else if (tt === 'wide') { black(0, .82, rb, rt, .02, 1, .006, 8); tail(rect(0, .4, rb + .03, rt - .03), { open: 1, noglow: 1, m: { lamp: T } }); tail(rect(.42, .79, rb + .02, rt - .1), { m: { lamp: ST } }); tail(rect(.42, .79, rt - .085, rt - .018), { m: { lamp: T } }); patch(sd, rect(.64, .79, rb + .02, rb + .06), { off: .018, nu: 2, r: 0, m: { col: amber, cell: 'ribs', line: 0 } }); }
@@ -256,7 +256,8 @@ export function buildBody(cfg) {
     B.box(mx * sd, my, mz, .19, .115, .085, mp, { bev: .022, xf: p => { p[2] += (Math.abs(p[0]) - mx) * .25; return p; } });
     B.box((mx - .1) * sd, my - .06, mz + .01, .1, .035, .05, mp); B.quad(...[[-.075, -.042], [.075, -.042], [.075, .042], [-.075, .042]].map(([a, b]) => [mx * sd + a, my + b, mz + .0445 + a * sd * .25]), [0, 0, 1], { col: '#9fc4e0', part: MIRR(sd), line: 0 });
     // выхлоп
-    if (sd > 0 || S.twinPipe) { pipes.push([.5 * sd, .235, hl + .05]); B.lathe(kit === 'stock' ? [[-.2, .03], [.03, .03], [.03, .023], [-.1, .023]] : [[-.25, .052], [.05, .056], [.05, .044], [-.1, .044]], 12, [.5 * sd, .235, hl - .0], 'z', [{ col: '#aeb4c0', part: 13 }, { col: '#e8ecf2', part: 13 }, { ...dark, part: 13 }], 1); }
+    // конец трубы торчит за бампер, внутри глухое тёмное дно — обвес сквозь трубу не виден
+    if (sd > 0 || S.twinPipe) { const ze = hl + S.bumpR.off + (kit === 'stock' ? .055 : .08), r = kit === 'stock' ? .031 : .055, q = r * .78, pm = { ...dark, part: 13 }; pipes.push([.5 * sd, .235, ze + .01]); B.lathe([[-.34, r * .94], [0, r], [0, q], [-.03, q], [-.03, 0]], 14, [.5 * sd, .235, ze], 'z', [{ col: '#aeb4c0', part: 13 }, { col: '#e8ecf2', part: 13 }, pm, pm], 1); }
   });
 
   // --- кабина
@@ -289,11 +290,12 @@ export function buildBody(cfg) {
     for (const z of [zi0, zi1]) both([-tw, y0, z], [tw, y0, z], [tw, yb, z], [-tw, yb, z], [0, 0, 1], tub);
     const zz = [zi0, clamp(zDoor, zi0 + .02, zi1), Math.min(zD1, zi1 - .02), zi1]; sides(sd => { for (let i = 0; i < 3; i++) both([sd * tw, y0, zz[i]], [sd * tw, y0, zz[i + 1]], [sd * tw, yb, zz[i + 1]], [sd * tw, yb, zz[i]], [sd, 0, 0], i === 1 ? { ...tub, col: '#3a3c4a', part: DOOR(sd) } : tub);
       B.quad([sd * tw, .272, zi0], [sd * (S.W - .06), .272, zi0], [sd * (S.W - .06), .272, zi1], [sd * tw, .272, zi1], [0, 1, 0], { ...tub, col: '#1d1e27' }); }); }
+  if (!bare) {
   B.box(0, yb - .02, zi0 + .09, tw * 2 - .02, .15, .34, { col: '#20212a', gloss: .1, line: 0 }, { bev: .04 });
   B.box(0, yb - .06, zi1 - .24, tw * 2 - .02, .1, .5, tub);
   B.box(0, .42, .1, .16, .22, .9, tub, {});
   const sp = type === 'oni' ? .02 : .1, seat = (x, z, col) => { B.box(x, .43, z, .46, .16, .48, { col, gloss: 0, line: 0 }, { bev: .05 }); const lean = p => { p[2] += (p[1] - .45) * .22; return p; }; B.box(x, .73, z + .2, .46, .52, .12, { col, gloss: 0, line: 0 }, { bev: .05, xf: lean }); B.box(x, 1.02, z + .19, .24, .13, .09, { col, gloss: 0, line: 0 }, { bev: .03, xf: lean }); };
-  const roomy = z => z; const sx = Math.min(.36, tw - .24); seat(sx, sp + .12, '#3a3c4c'); seat(-sx, sp + .12, '#3a3c4c'); if (type === 'oni' || type === 'hachi' || type === 'mame') B.box(0, .66, sp + .86, 1.1, .36, .13, { col: '#34364a', gloss: 0, line: 0 }, { bev: .05 });
+  const sx = Math.min(.36, tw - .24); seat(sx, sp + .12, '#3a3c4c'); seat(-sx, sp + .12, '#3a3c4c'); if (type === 'oni' || type === 'hachi' || type === 'mame') B.box(0, .66, sp + .86, 1.1, .36, .13, { col: '#34364a', gloss: 0, line: 0 }, { bev: .05 });
   { // руль, водитель справа (Япония)
     const x = sx, hy = Math.min(1.03, S.H - .2), dz = sp + .1, suit = { col: '#e9e6dc', gloss: 0, line: 0 }, acc = { cell: 'accent', line: 0 };
     const wz = zi0 + .33, wy = yb + .06, tilt = p => { const a = p[1] - wy, b = p[2] - wz; p[1] = wy + a * .9 - b * .42; p[2] = wz + b * .9 + a * .42; return p; }, R = .16, sg = 10, ring = [];
@@ -303,6 +305,7 @@ export function buildBody(cfg) {
     for (const s of [-1, 1]) { const A = [x + s * .17, .84, dz], C = [x + s * .13, wy + .02, wz + .02]; B.box(0, 0, 0, .085, .085, 1, suit, { bev: .02, xf: p => { const t = p[2] + .5; return [lerp(A[0], C[0], t) + p[0], lerp(A[1], C[1], t) + p[1], lerp(A[2], C[2], t)]; } }); }
     const rows = []; for (let i = 0; i <= 7; i++) { const r = []; for (let k = 0; k <= 10; k++) { const a = i / 7 * Math.PI, b = k / 10 * Math.PI * 2; r.push([x + .125 * Math.sin(a) * Math.sin(b), hy + .135 * Math.cos(a), dz + .03 - .145 * Math.sin(a) * Math.cos(b)]); } rows.push(r); }
     B.grid(rows, (px, py, pz) => [px - x, py - hy, pz - dz - .03], (i, k) => i === 3 && (k < 2 || k > 7) ? { col: '#10131c', line: 0 } : acc);
+  }
   }
   // --- моторный отсек
   const ez0 = -hl + .22, ez1 = zHood; B.box(0, .48, (ez0 + ez1) / 2, Math.min(1.16, S.W * 2 - .36), .34, ez1 - ez0, dark, { inside: true, both: true, xf: p => { p[1] = Math.min(p[1], yT(p[2]) - .07); return p; } });
