@@ -159,7 +159,7 @@ export function createCar(cfg, opt = {}) {
     // колесо не может на экране прокручиваться больше, чем на полспицы за кадр, иначе кажется, что оно стоит или крутится назад; дальше скорость показывает смаз
     const wf = sgn * speed / R, wr = Number.isFinite(st.wheelSpin) ? st.wheelSpin : wf, turn = (w, m) => Math.sign(w) * m * (1 - Math.exp(-Math.abs(w) * dt / m)); aF = (aF + turn(wf, SPOKE[c.wheel] * .3)) % 6.283185307; aR = (aR + turn(wr, SPOKE[c.wheel] * .4)) % 6.283185307; spinF += (Math.abs(wf) - spinF) * kr; spinR += (Math.abs(wr) - spinR) * kr; blurs();
     brakeK += ((st.brake ? 1 : 0) - brakeK) * (1 - Math.exp(-dt * 25)); pop = clamp(pop + (night > .3 ? dt : -dt) * 1.6, 0, 1); U.uNight.value = night;
-    demo = Math.max(0, demo - dt); const ft = Math.max(clamp(num(st.flame), 0, 1), demo > 0 ? .75 : 0); fl = ft > fl ? ft : fl + (ft - fl) * (1 - Math.exp(-dt * 16)); U.uFlame.value = fl; glowColor();
+    demo = Math.max(0, demo - dt); const ft = Math.max(clamp(num(st.flame), 0, 2.6), demo > 0 ? .75 : 0); fl = ft > fl ? ft : fl + (ft - fl) * (1 - Math.exp(-dt * 16)); U.uFlame.value = fl; glowColor();
     drops(dt); plant(1 - Math.exp(-dt * 30)); pose(); conform(); live = !!group.parent;
     if (debris.list.length) { debris.step(dt); let any = false; for (let i = 0; i < debris.list.length; i++) { const p = debris.list[i]; if (p.wheel) { p.o.updateMatrix(); dwheels.setMatrixAt(p.idx, p.o.matrix); any = true; } } if (any) dwheels.instanceMatrix.needsUpdate = true; }
     dwheels.visible = dwline.visible = debris.list.some(isWheel);
