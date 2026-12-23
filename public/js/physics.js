@@ -3,6 +3,7 @@ import { smooth } from './track.js';
 export const TUNE = {
   a: 1.22, b: 1.28, iz: 1.55, g: 9.81, muF: 1.42, muR: 1.36, driftMuR: 0.9, driftMuF: 1.0, B: 7.5, C: 1.45,
   accel: 8.2, topV: 47, brake: 11.5, hbDrag: 3.6, steerLo: 0.56, steerHi: 0.13, steerRate: 4.2, steerBack: 6,
+  deepBeta: 1.12, deepMax: 1.3, deepLine: 0.6, deepHold: 0.7, deepDrag: 3, deepKnee: 0.72, deepSlow: 0.25, deepGrow: 1, deepTurn: 1, deepFree: 0.15, softEdge: 5, softIn: 3, // занос игрока: глубокий угол, держится на газу, гасит скорость
   beta: 0.84, betaMax: 1.02, betaRate: 2.6, yawK: 7, yawD: 5.6, driftPull: 3.8, liftPull: 5.2, liftDrag: 2.3, coast: 1.3, coastV: 0.11, line: 2.6, hbPull: 2.2, rollDrag: 0.012, airDrag: 0.0021,
 };
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
@@ -48,7 +49,7 @@ export class Car {
     const side = this.pr.lat > 0 ? 1 : -1, over = Math.abs(this.pr.lat) - this.pr.p.hw, off = over > 0.6 && this.grounded; this.off = off;
     const surf = (1 - 0.2 * this.wet) * (off ? 0.66 : 1) * (this.spinT > 0 ? 0.22 : this.slick > 0 ? 0.62 : this.flat > 0 ? 0.8 : 1) * this.gr * this.sGrip * (tr.slick || 1);
     // --- состояние заноса
-    const flick = inp.brk > 0.3 && Math.abs(this.steer) > 0.6 && v > 13 && vf > 0, power = inp.thr > 0.6 && Math.abs(this.steer) > 0.85 && v > 9 && v < 26 && Math.abs(this.r) > 0.42;
+    const flick = inp.brk > 0.3 && Math.abs(this.steer) > 0.6 && v > 13 && vf > 0, pl = !this.autoBack, power = inp.thr > 0.6 && Math.abs(this.steer) > (pl ? 0.75 : 0.85) && v > (pl ? 7.5 : 9) && v < (pl ? 31 : 26) && Math.abs(this.r) > (pl ? 0.34 : 0.42); // боты ездят по-старому, мельче
     if (this.wallT > 0) { this.d = Math.max(0, this.d - dt * 5); this.wb = beta; } else if (this.grounded && vf > 3 && v > 6.5 && (this.hb && Math.abs(this.steer) > 0.1 || flick || power || Math.abs(beta) > 0.24)) { this.d = Math.min(1, this.d + dt * (this.hb ? 2.9 : 2.2)); this.dt0 = 0.22; }
     else { if (this.d < 0.02) this.wb = beta; this.dt0 -= dt; if (this.dt0 < 0 && Math.abs(beta) < 0.13 || v < 5) this.d = Math.max(0, this.d - dt * 3.2); }
     const d = this.d;
@@ -59,7 +60,7 @@ export class Car {
     this.braking = false;
     if (this.grounded) {
       let Fx = 0; const P = T.accel * this.sAcc * this.pw * this.ms * (1 - 0.4 * dT) * (off ? 0.75 : 1);
-      if (inp.thr > 0) Fx += inp.thr * (this.limiting ? 0.45 : 1) * P * Math.max(0, 1 - (Math.max(0, vf) / (T.topV * this.sTop * (this.boost > 0 ? 1.22 : 1) * (1 - 0.18 * dT))) ** 2) * (1 - 0.16 * d);
+      if (inp.thr > 0) Fx += inp.thr * (this.limiting ? 0.45 : 1) * P * Math.max(0, 1 - (Math.max(0, vf) / (T.topV * this.sTop * (this.boost > 0 ? 1.22 : 1) * (1 - 0.18 * dT))) ** 2) * (1 - 0.16 * d) * (this.cap ? clamp((this.cap - v) * 0.35, 0, 1) : 1); if (this.cap && v > this.cap) Fx -= (v - this.cap) * 0.9; // cap — потолок спокойной поездки
       if (this.boost > 0 && !inp.brk) Fx += 7.5 * Math.min(1, this.boost * 3) * Math.max(0, 1 - vf / 62);
       if (this.sticky > 0) Fx -= Math.max(0, vf - 8) * 0.55; if (this.flat > 0) Fx -= vf * 0.16; // нори на колёсах; пробитые шины
       if (inp.brk > 0) { if (vf > 0.7) { Fx -= inp.brk * T.brake * surf * (1 - 0.45 * d); this.braking = true; } else if (vf > -9) Fx -= inp.brk * 4.5; }
@@ -73,18 +74,19 @@ export class Car {
       const cd = Math.cos(delta), sd = Math.sin(delta); let Fl = Ff * cd + Fr; const FxT = Fx - Math.abs(Ff * sd) * 0.35 * (1 - d);
       // в заносе тяга тянет машину внутрь поворота — это и держит дугу
       // газ отпущен — колёса цепляются и машина заворачивает туда, куда смотрит нос, теряя скорость
-      const lift = d * (1 - inp.thr), bite = smooth(0.1, 0.5, Math.abs(beta)) * smooth(4, 11, v) * d * surf;
+      const lift = d * (1 - inp.thr), bite = smooth(0.1, 0.5, Math.abs(beta)) * smooth(4, 11, v) * d * surf * (pl ? T.deepFree + (T.deepTurn - T.deepFree) * Math.min(1, Math.max(0, -Math.sign(beta) * this.steer)) : 1); // руль отпущен — дуга распрямляется, а машина ещё боком
       Fl += -Math.sign(beta) * bite * (T.driftPull * (0.35 + 0.65 * inp.thr) + T.liftPull * lift + T.hbPull * hk + T.line * clamp(-Math.sign(beta) * this.steer, -0.6, 1)); // рулём в поворот — дуга уже, от поворота — шире
       rAcc = (T.a * Ff * cd - T.b * Fr) / T.iz * (0.35 + 0.65 * low);
       if (this.slick > 0) rAcc += Math.sin(this.slick * 11) * 5 * low; if (this.flat > 0) rAcc += Math.sin(this.flat * 9) * 2.2 * low;
       if (d > 0.01) {
         // руль управляет углом заноса, а не «колёсами» — поэтому легко держать
-        const st = Math.abs(this.steer) < 0.05 ? 0 : this.steer, amp = T.beta * this.dr * this.sAng * (tr.angle || 1) * (0.86 + 0.14 * inp.thr + 0.22 * hk), want = clamp(-st * amp, -T.betaMax * (tr.angle || 1), T.betaMax * (tr.angle || 1));
-        const br = T.betaRate * this.sYaw * (st * this.wb > 0 ? 1.5 : 1); this.wb += clamp(want - this.wb, -br * dt, br * dt); // угол набирается плавно
+        const st = Math.abs(this.steer) < 0.05 ? 0 : pl ? Math.sign(this.steer) * Math.abs(this.steer) ** T.deepLine : this.steer, bm = (pl ? T.deepMax : T.betaMax) * (tr.angle || 1), amp = (pl ? T.deepBeta : T.beta) * this.dr * this.sAng * (tr.angle || 1) * (0.86 + 0.14 * inp.thr + 0.22 * hk), want = clamp(-st * amp, -bm, bm);
+        const aw = Math.abs(this.wb), grow = pl && st * this.wb <= 0 && Math.abs(want) > aw, br = T.betaRate * this.sYaw * (st * this.wb > 0 ? 1.5 : pl && !st && inp.thr > 0.6 ? T.deepHold : grow ? (aw > T.deepKnee ? T.deepSlow : hk > 0.3 ? 1 : T.deepGrow) : 1); /* руль отпущен, газ в пол — машина ещё едет боком, выравнивает её руль в другую сторону */ this.wb += clamp(want - this.wb, -br * dt, br * dt); // угол набирается плавно
         const wVel = v > 3 ? Fl * Math.cos(beta) / v : 0, target = wVel + (beta - this.wb) * 3.3;
         rAcc = rAcc * (1 - 0.92 * d) + clamp((target - this.r) * T.yawK * this.sYaw, -11, 11) * d;
-        const scrub = (0.45 + T.liftDrag * 0.5 * (1 - inp.thr)) * d * Math.abs(Math.sin(beta)) * (0.5 + 0.5 * (1 - inp.thr)); ax -= this.vx / Math.max(1, v) * scrub * 2; az -= this.vz / Math.max(1, v) * scrub * 2;
+        const scrub = (0.45 + T.liftDrag * 0.5 * (1 - inp.thr)) * d * Math.abs(Math.sin(beta)) * (0.5 + 0.5 * (1 - inp.thr)); const deep = pl ? T.deepDrag * d * Math.max(0, Math.abs(beta) - 0.5) * smooth(9, 24, v) : 0, sq = (scrub * 2 + deep) / Math.max(1, v); ax -= this.vx * sq; az -= this.vz * sq;
       }
+      if (this.soft && T.softEdge) { const p = this.pr.p, sd = Math.sign(this.pr.lat), e = clamp((Math.abs(this.pr.lat) - p.hw + T.softIn) / 2, 0, 1), out = (this.vx * p.rx + this.vz * p.rz) * sd; if (e > 0 && out > 0) { const q = out * e * T.softEdge * sd; ax -= p.rx * q; az -= p.rz * q; } } // спокойная поездка: у края дорога мягко отводит от стены
       this.lastAx += (FxT - this.lastAx) * Math.min(1, dt * 7);
       ax += fx * FxT + rx * Fl; az += fz * FxT + rz * Fl; this.latA = Fl;
       // занос не должен съедать скорость, пока игрок держит газ
@@ -92,7 +94,7 @@ export class Car {
       // уклон
       const e = 1.2, q0 = this.pr.p, flatR = over < 1.2, gx = flatR ? -q0.grade * q0.fx : (tr.heightAt(this.x + e, this.z) - tr.heightAt(this.x - e, this.z)) / (2 * e), gz = flatR ? -q0.grade * q0.fz : (tr.heightAt(this.x, this.z + e) - tr.heightAt(this.x, this.z - e)) / (2 * e); // на полотне наклон берём у дороги: скала рядом машину не качает
       const sl = Math.hypot(gx, gz), ks = sl > 0.35 ? 1 : 0.75, dv = 1 + sl * sl; ax -= T.g * gx * ks / dv; az -= T.g * gz * ks / dv; this.gx = gx; this.gz = gz;
-      spin = this.hb ? 0 : Math.max(vf, 0) + d * inp.thr * 14 + (inp.thr > 0.9 && v < 7 ? 6 : 0);
+      spin = this.hb ? 0 : Math.max(vf, 0) + d * inp.thr * 20 + (inp.thr > 0.9 && v < 7 ? 6 : 0);
       if (over > 1.5 && sl > 0.3 && this.y > this.pr.roadY + 0.1) { const up = (this.vx * gx + this.vz * gz) / sl; if (up > 0) { const q = up * Math.min(1, dt * 7) / sl; this.vx -= gx * q; this.vz -= gz * q; } } // на откос у дороги не въехать
       const wantP = Math.atan(gx * fx + gz * fz), wantR = -Math.atan(gx * rx + gz * rz) * -1;
       this.pitch += (wantP - this.pitch) * Math.min(1, dt * 14); this.roll += (wantR - this.roll) * Math.min(1, dt * 14);

@@ -75,7 +75,7 @@ function begin(s, list, at) { swap(() => begin2(s, list, at)); }
 function begin2(s, list, at) {
   ui.close(); clearRacers(); loadWorld(s); fx.clear();
   for (const r of track.rails) if (r.broken) { r.broken = false; } if (world.resetRails) world.resetRails(); items.reset(); ui.splat(0); chill = s.mode === 'chill'; calmMusic(chill); items.calm(chill); ui.chill(chill); Object.assign(bt, { t: 0, clean: 0, seen: {}, gate: -1, gates: 0 });
-  list.forEach((o, i) => { const r = addRacer({ ...o, slot: i, col: COL[i] }); if (o.me) me = r; if (o.remote) r.remote = new Remote(); if (o.isBot) r.bot = new Bot(0.55 + 0.2 * (i % 3), i % 2 ? 1.6 : -1.6, i * 2.1); }); items.alone = list.length < 2; if (chill) for (const r of racers) if (r.car) { r.car.soft = true; r.car.hurt = () => {}; }
+  list.forEach((o, i) => { const r = addRacer({ ...o, slot: i, col: COL[i] }); if (o.me) me = r; if (o.remote) r.remote = new Remote(); if (o.isBot) r.bot = new Bot(0.55 + 0.2 * (i % 3), i % 2 ? 1.6 : -1.6, i * 2.1); }); items.alone = list.length < 2; if (chill) for (const r of racers) if (r.car) { r.car.soft = true; r.car.cap = 20.5; r.car.hurt = () => {}; }
   goAt = at ?? performance.now() + (chill ? 700 : 4300); if (chill) { ui.count('Chill Vibe<small>夜のドライブ</small>', 'vibe'); setTimeout(() => { if (chill) ui.count(''); }, 3400); } raceT = 0; lap = 0; sendOff = net.off; finished = shown = paused = false; if (musState) raceTrack(); state = 'race'; camT.init = false; lastCount = 9; ui.hud(true); hintI = 0; if (touch.on) localStorage.tougeGuide = guideN = guideN + 1;
 }
 function startSolo() { net.cancel(); solo = true; const l = [{ key: 'me', me: true, name: prof.name, cfg }]; for (let i = 0; i < (set.mode === 'chill' ? 0 : set.bots); i++) l.push({ key: 'b' + i, isBot: i + 1, name: BOTN[i], cfg: botCfg(i) }); begin(set, l); }
@@ -244,7 +244,7 @@ let musState = null; const IDLE = { steer: 0, thr: 0, brk: 0, hb: true }; let ac
 function stepRacer(r) {
   const c = r.car; snapPrev(r); IDLE.rev = r.me && (G.rev || !touch.on && G.thr > 0) || !!r.bot && ((raceT * 0.7 + r.slot * 0.37) % 1 + 1) % 1 > 0.6 && raceT > -3.2; const inp = raceT <= 0 ? IDLE : r.bot ? r.bot.think(DT, c) : paused && !solo ? { steer: 0, thr: 0, brk: 0.4, hb: false } : G; if (r.me && touch.on && !r.bot && raceT > 0 && !(paused && !solo) && !padOn) thumb.step(DT, c, inp, touch.h || K.Space, touch.b || K.ArrowDown || K.KeyS);
   if (r.fin && c.pr.i > track.n - 30) { inp.thr = 0; inp.brk = c.speed > 1 ? 0.8 : 0; if (c.speed < 1) { c.vx = c.vz = 0; } }
-  if (chill) c.step(DT, Object.assign(calmIn, inp, { thr: inp.thr * clamp((20.5 - c.speed) * 0.35, 0, 1) })); else c.step(r.me ? DT * slowK() : DT, inp); c.slow = r.me ? slowK() : 1; for (const o of racers) if (o !== r) { const q = o.car || o.remote?.s; if (q && q.x !== undefined) c.bump(q); }
+  if (chill) c.step(DT, inp); else c.step(r.me ? DT * slowK() : DT, inp); c.slow = r.me ? slowK() : 1; for (const o of racers) if (o !== r) { const q = o.car || o.remote?.s; if (q && q.x !== undefined) c.bump(q); }
   c.hitNow = false;
   for (const e of c.events) {
     if (e.k === 'hit' && e.v > 3) c.hitNow = true;
@@ -267,7 +267,7 @@ function stepRacer(r) {
 }
 // --- вылет с трассы как в кино: своя машина замедляется, камера со стороны, как с дрона; вернуться можно не сразу
 // --- спокойный режим: без финиша, оружия и поломок; очки за красоту
-let chill = false; const calmIn = {}, bt = { t: 0, clean: 0, seen: {}, gate: -1, gates: 0 };
+let chill = false; const bt = { t: 0, clean: 0, seen: {}, gate: -1, gates: 0 };
 function bonus(n, name, jp) { me.score.total += n; ui.pop('+' + n, `${name} ${jp}`, 'cv'); snd.chime(); const o = me.car; for (let i = 0; i < 26; i++) { const a = i / 26 * 6.283, q = i % 3; fx.smoke.add(o.x + Math.sin(a) * 1.2, o.y + 0.5, o.z + Math.cos(a) * 1.2, o.vx * 0.8 + Math.sin(a) * 3.4, 1.6 + Math.random() * 2, o.vz * 0.8 + Math.cos(a) * 3.4, 1.3, 0.16, 0.05, 0.95, 1, q ? 0.62 : 0.86, q ? 0.8 : 0.5); } }
 function beauty(c) {
   const p = c.pr.p, on = c.d > 0.4 && Math.abs(c.beta) > 0.2 && c.speed > 7 && c.grounded && !c.tumble, S = bt.seen;
@@ -387,7 +387,7 @@ function frame(now) {
   else if (!chill && state !== 'garage') items.update(dt, [], itemCb);
   const o = me.o; camera(dt, o, now / 1000); if (camMode === 2 && state === 'race' && !finished) me.model.group.visible = false; else me.model.group.visible = true;
   tags(dt); if (state === 'race') { if (camMode === 2 && !o.tumble) ui.tail(innerWidth / 2, innerHeight * 0.74); else { TV.set(o.x - Math.sin(o.yaw) * 2.1, o.y + 0.1, o.z + Math.cos(o.yaw) * 2.1).project(cam); ui.tail((TV.x * 0.5 + 0.5) * innerWidth, (0.5 - TV.y * 0.5) * innerHeight); } }
-  ambience(o.speed, o.slip, world.wet || 0, track.ceil ? 'clear' : cur.weather, live, cur.time === 'night');
+  ambience(o.speed, o.slip, world.wet || 0, track.ceil ? 'clear' : cur.weather, live, cur.time === 'night', o.beta ?? me.car?.beta);
   const nk = world.nightK || 0; headlight.intensity = nk * (state === 'race' ? 130 : 45); headlight.color.set(CM.LIGHT_HEX?.[cfg.lights] || '#fff0cc'); if (nk > 0) { const S = Math.sin(o.yaw), C = Math.cos(o.yaw); headlight.position.set(o.x + S * 1.6, o.y + 0.85, o.z - C * 1.6); headlight.target.position.set(o.x + S * 22, o.y - 0.4 + Math.sin(o.pitch) * 22, o.z - C * 22); }
   const lit = 1 - nk * 0.55; fx.tint[0] = lit; fx.tint[1] = lit * (cur.time === 'sunset' ? 0.9 : 1); fx.tint[2] = lit * (cur.time === 'sunset' ? 0.94 : 1.04);
   fx.update(live || state !== 'race' ? dt * slowK() : 0, innerHeight * pr); if (state === 'garage') tuner.update(dt, now / 1000, cam); else { world.setSeeThrough?.(o.tumble ? 1 : 0); world.update(dt, cam, me.model.group.position, o.speed); }

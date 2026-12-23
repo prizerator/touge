@@ -160,7 +160,7 @@ export function createCar(cfg, opt = {}) {
   function reset() { for (const k in dmg) dmg[k] = eff[k] = 0; bias.set(0, 0); wreck = 0; gone.fill(0); wgone.fill(0); debris.clear(); U.uDmg.value.set(0, 0, 0, 0); U.uWreck.value = 0; U.uBroke.value.fill(0); pose(); }
   function dispose() { debris.clear(); for (const p of partCache.values()) if (p) { p.g.dispose(); p.gl.dispose(); } if (scrapGeo) scrapGeo.dispose(); group.removeFromParent(); dwheels.removeFromParent(); dwline.removeFromParent(); for (const o of [body, line, glass, cone, glow, flame, wheels, wline]) o.geometry.dispose(); for (const o of [wheels, wline, dwheels, dwline]) o.dispose(); pg.dispose(); tex.dispose(); for (const k in mats) mats[k].dispose(); canvas.width = canvas.height = 1; }
   setConfig(cfg);
-  return { group, setConfig, update, setDamage, reset, dispose, cabin, get shape() { return B.M; }, get view() { return room?.userData.view; } };
+  return { group, setConfig, update, setDamage, reset, dispose, cabin, tick(dt) { time += dt; glowColor(); }, get shape() { return B.M; }, get view() { return room?.userData.view; } };
 }
 const isWheel = p => p.wheel;
 
@@ -178,7 +178,7 @@ function coneGeo(heads) {
 }
 function glowGeo(heads, tails) {
   const pos = [], aC = [], aL = [], idx = [], add = (p, k) => { const b = pos.length / 3; for (const [a, c] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { pos.push(p[0], p[1], p[2]); aC.push(a, c, k, 0); aL.push(p[3]); } idx.push(b, b + 1, b + 2, b, b + 2, b + 3); };
-  for (const h of heads) add(h, h[4]); for (const t of tails) add(t, 1);
+  const n = (L, h) => 0.8 / Math.sqrt(L.filter((q) => q[3] === h[3]).length); for (const h of heads) add(h, h[4] * n(heads, h)); for (const t of tails) add(t, 0.8 * n(tails, t));
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aC', new THREE.Float32BufferAttribute(aC, 4)); g.setAttribute('aL', new THREE.Float32BufferAttribute(aL, 1)); g.setIndex(idx); return g;
 }
 function flameGeo(pipes) { // z: 0 лента, 1 звезда, 2 ореол
