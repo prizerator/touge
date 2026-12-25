@@ -28,7 +28,7 @@ const noriGeo = () => { const g = new Geo(); g.add(B.box, M4(0, 0, 0, 2.9, 0.04,
 function signTex(sd) { const c = document.createElement('canvas'); c.width = 256; c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#ffc91f'; g.fillRect(0, 0, 256, 256); g.strokeStyle = '#1a1626'; g.lineWidth = 12; g.strokeRect(10, 10, 236, 236); g.fillStyle = '#1a1626'; g.textAlign = 'center'; g.font = '58px Dela'; g.fillText('工事中', 128, 82); g.font = '600 34px Kanit'; g.fillText('ROAD WORK', 128, 124); g.save(); g.translate(128, 186); g.scale(-sd, 1); g.beginPath(); g.moveTo(-70, -14); g.lineTo(10, -14); g.lineTo(10, -42); g.lineTo(74, 0); g.lineTo(10, 42); g.lineTo(10, 14); g.lineTo(-70, 14); g.fill(); g.restore(); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
 let G = null; const geos = () => (G ||= { nitro: nitroGeo(), wok: wokGeo(), soup: soupGeo(), maki: makiGeo(), pin: pinGeo(), pair: pairGeo(), cone: coneGeo(), board: boardGeo(), dig: digGeo(), broth: brothGeo(), sushi: sushiGeo(), nori: noriGeo() });
 
-const PINS = 5;
+const PINS = 5; export const CONE = { half: 0.19, far: 85 }; // конус лапши: ±11°, до 85 м
 export class Items {
   // hit(r, kind): что делать, когда попали в свою машину; fx: искры и брызги
   constructor(scene, track) {
@@ -58,6 +58,8 @@ export class Items {
   take(i) { if (this.off[i] > 0) return false; this.off[i] = 9; return true; }
   // кого видно для броска: ближайший впереди, иначе ближайший сзади
   target(r, racers) { let b = null, bd = 1e9; for (const q of racers) { if (q === r || !q.o || q.fin || q.o.tumble) continue; const d = q.o.s - r.o.s, k = d > -3 ? Math.max(0, d) : -d * 2 + 60; if (d < 150 && d > -50 && k < bd) { bd = k; b = q; } } return b; }
+  // лапша: только тот, кого держишь перед собой в узком конусе — куда смотрит камера, туда и бросок
+  aimAt(r, racers) { const o = r.o; if (!o) return null; const w = (a) => Math.atan2(Math.sin(a), Math.cos(a)), v = Math.hypot(o.vx || 0, o.vz || 0), dir = o.yaw + (v > 4 ? Math.max(-1.2, Math.min(1.2, w(Math.atan2(o.vx, -o.vz) - o.yaw))) * 0.62 : 0); let b = null, bo = 1; for (const q of racers) { const e = q.o; if (q === r || !e || q.fin || e.tumble || Math.abs(e.y - o.y) > 8) continue; const dx = e.x - o.x, dz = e.z - o.z, d = Math.hypot(dx, dz); if (d < 3 || d > CONE.far) continue; const k = Math.abs(w(Math.atan2(dx, -dz) - dir)) / Math.max(CONE.half, Math.min(0.4, 1.7 / d)); if (k < bo) { bo = k; b = q; } } return b; }
   // суши: падает на дорогу перед целью и раскатывает за собой полосу нори
   aimRoll(to) { const T = this.track, o = to.o, p = T.project(o.x, o.z, Math.round(o.s / 2)), v = Math.hypot(o.vx || 0, o.vz || 0); return [Math.min((T.finishI - 14) * 2, o.s + 6 + Math.min(52, v * 1.45)), Math.max(-p.p.hw + 1.6, Math.min(p.p.hw - 1.6, p.lat))]; }
   // никого рядом: суши раскатывается впереди по своей полосе, лапша летит вдоль дороги
@@ -68,7 +70,7 @@ export class Items {
   throw(from, to, kind = 'noodle') { if (this.flying.length > 3) this.flying.shift(); this.flying.push({ kind, from, to, x: from.o.x, y: from.o.y + 1.5, z: from.o.z, t: 0, T: Math.min(1.15, 0.55 + Math.hypot(to.o.x - from.o.x, to.o.z - from.o.z) / 110) }); }
   // палочки падают с неба за машиной и втыкаются в дорогу поперёк: забор, в который врезаются
   stick(x, z, by) { if (this.pins.length > 5) this.pins.shift(); const h = Math.round(by.o.s / 2), yaw = this.track.project(x, z, h).p.th, C = Math.cos(yaw), S = Math.sin(yaw); this.pins.push({ t: 0, by, a: Array.from({ length: PINS }, (_, k) => { const l = (k - (PINS - 1) / 2) * 0.78, f = k % 2 ? 0.25 : -0.25, X = x + C * l + S * f, Z2 = z + S * l - C * f; return { x: X, z: Z2, y: this.track.heightNear(X, Z2, h), rx: (k % 2 ? 0.16 : -0.12), rz: Math.sin(k * 2.3) * 0.2, d: k * 0.045, ry: -yaw }; }) }); }
-  spill(x, z, by, free = false) { if (this.spills.length > 7) this.spills.shift(); this.spills.push({ x, z, free, y: this.track.heightNear(x, z, Math.round(by.o.s / 2)) + 0.03, t: 0, by }); }
+  spill(x, z, by, free = false, i = Math.round(by.o.s / 2)) { const T = this.track, q = T.project(x, z, i), f = q.p, H = (a, b) => T.heightNear(x + f.fx * a + f.rx * b, z + f.fz * a + f.rz * b, q.i); /* лужа лежит по уклону дороги */ if (this.spills.length > 7) this.spills.shift(); this.spills.push({ x, z, free, y: H(0, 0) + 0.03, rx: Math.atan((H(1, 0) - H(-1, 0)) / 2), rz: Math.atan((H(0, 1) - H(0, -1)) / 2), ry: -q.th, t: 0, by }); }
   update(dt, racers, cb) {
     const T = this.track; this.t += dt; const t = this.t;
     // коробки
@@ -88,7 +90,7 @@ export class Items {
     for (const o of this.digs) for (const r of racers) { const c = r.car; if (!c || c.tumble) continue; const dx = c.x - o.x0, dz = c.z - o.z0, d = Math.hypot(dx, dz) || 1, R = 2.35; if (d < R && Math.abs(c.y - o.y0) < 2) { const nx = dx / d, nz = dz / d, vn = c.vx * nx + c.vz * nz; const k = Math.min(R - d, 0.12); c.x += nx * k; c.z += nz * k; if (vn < 0) { c.vx -= nx * vn * 1.05; c.vz -= nz * vn * 1.05; c.vx *= 0.9; c.vz *= 0.9; c.hitT = 1.5; if (vn < -2) { c.hurt('f', Math.min(0.2, -vn * 0.012), Math.max(-1, Math.min(1, -(dx * Math.cos(c.yaw) + dz * Math.sin(c.yaw))))); cb.knock(r, 2, -vn); } } } }
     // лапша в полёте
     for (let i = 0; i < 4; i++) { const f = this.flying[i]; if (!f) { this.mBowl.setMatrixAt(i, Z); continue; } f.t += dt; const k = Math.min(1, f.t / f.T);
-      if (!f.to) { const u = (f.s0 + (f.s1 - f.s0) * k) / 2, a = Math.max(0, Math.min(T.n - 2, u | 0)), [x, y, z] = this.spot(a, f.l0 + (f.l1 - f.l0) * k, u - a), h = 1.5 * (1 - k) + Math.sin(k * Math.PI) * 2 + 0.3; this.mBowl.setMatrixAt(i, at(x, y + h, z, f.t * 9, f.t * 4, 0)); const v = racers.find((r) => r !== f.from && r.o && !r.fin && !r.o.tumble && Math.abs(r.o.y - y) < 3 && (r.o.x - x) ** 2 + (r.o.z - z) ** 2 < 5.5); if (v || k >= 1) { this.flying.splice(i, 1); i--; if (v) cb.splat(v, f.from); else { this.spill(x, z, f.from, true); cb.plop?.(x, y, z); } } continue; }
+      if (!f.to) { const u = (f.s0 + (f.s1 - f.s0) * k) / 2, a = Math.max(0, Math.min(T.n - 2, u | 0)), [x, y, z] = this.spot(a, f.l0 + (f.l1 - f.l0) * k, u - a), h = 1.5 * (1 - k) + Math.sin(k * Math.PI) * 2 + 0.3; this.mBowl.setMatrixAt(i, at(x, y + h, z, f.t * 9, f.t * 4, 0)); const v = racers.find((r) => r !== f.from && r.o && !r.fin && !r.o.tumble && Math.abs(r.o.y - y) < 3 && (r.o.x - x) ** 2 + (r.o.z - z) ** 2 < 5.5); if (v || k >= 1) { this.flying.splice(i, 1); i--; if (v) cb.splat(v, f.from); else { this.spill(x, z, f.from, true, a); cb.plop?.(x, y, z); } } continue; }
       const o = f.to.o; this.mBowl.setMatrixAt(i, at(f.x + (o.x - f.x) * k, f.y + (o.y + 1.1 - f.y) * k + Math.sin(k * Math.PI) * 3.2, f.z + (o.z - f.z) * k, f.t * 9, f.t * 4, 0)); if (k >= 1) { this.flying.splice(i, 1); i--; cb.splat(f.to, f.from); } } this.mBowl.instanceMatrix.needsUpdate = true;
     // палочки в дороге
     for (let k = this.pins.length - 1; k >= 0; k--) { const p = this.pins[k]; p.t += dt; if (p.t > (p.hit ? p.hit + 1.6 : 26)) { this.pins.splice(k, 1); continue; }
@@ -106,6 +108,6 @@ export class Items {
     } this.mRoll.instanceMatrix.needsUpdate = this.mNori.instanceMatrix.needsUpdate = true;
     // бульон на дороге
     for (let i = this.spills.length - 1; i >= 0; i--) { const s = this.spills[i]; s.t += dt; if (s.t > 28) { this.spills.splice(i, 1); continue; } for (const r of racers) if (r.car && !r.car.tumble && !(r === s.by && s.t < (s.free ? 12 : 1.5)) && r.car.slick <= 0 && (r.car.x - s.x) ** 2 + (r.car.z - s.z) ** 2 < 4.5 && Math.abs(r.car.y - s.y) < 3 && r.car.speed > 5) cb.slip(r); }
-    for (let i = 0; i < 8; i++) { const s = this.spills[i]; if (s) { const q = Math.min(1, s.t * 4) * Math.min(1, (28 - s.t) * 0.7); at(s.x, s.y, s.z, 0, i, 0).scale(P3.set(q, 1, q)); this.mSpill.setMatrixAt(i, MM); } else this.mSpill.setMatrixAt(i, Z); } this.mSpill.instanceMatrix.needsUpdate = true;
+    for (let i = 0; i < 8; i++) { const s = this.spills[i]; if (s) { const q = Math.min(1, s.t * 4) * Math.min(1, (28 - s.t) * 0.7); at(s.x, s.y, s.z, s.rx, s.ry, s.rz).scale(P3.set(q, 1, q)); this.mSpill.setMatrixAt(i, MM); } else this.mSpill.setMatrixAt(i, Z); } this.mSpill.instanceMatrix.needsUpdate = true;
   }
 }
