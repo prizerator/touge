@@ -28,7 +28,7 @@ const noriGeo = () => { const g = new Geo(); g.add(B.box, M4(0, 0, 0, 2.9, 0.04,
 function signTex(sd) { const c = document.createElement('canvas'); c.width = 256; c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#ffc91f'; g.fillRect(0, 0, 256, 256); g.strokeStyle = '#1a1626'; g.lineWidth = 12; g.strokeRect(10, 10, 236, 236); g.fillStyle = '#1a1626'; g.textAlign = 'center'; g.font = '58px Dela'; g.fillText('工事中', 128, 82); g.font = '600 34px Kanit'; g.fillText('ROAD WORK', 128, 124); g.save(); g.translate(128, 186); g.scale(-sd, 1); g.beginPath(); g.moveTo(-70, -14); g.lineTo(10, -14); g.lineTo(10, -42); g.lineTo(74, 0); g.lineTo(10, 42); g.lineTo(10, 14); g.lineTo(-70, 14); g.fill(); g.restore(); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; }
 let G = null; const geos = () => (G ||= { nitro: nitroGeo(), wok: wokGeo(), soup: soupGeo(), maki: makiGeo(), pin: pinGeo(), pair: pairGeo(), cone: coneGeo(), board: boardGeo(), dig: digGeo(), broth: brothGeo(), sushi: sushiGeo(), nori: noriGeo() });
 
-const PINS = 5;
+const PINS = 5; export const CONE = { half: 0.19, far: 85 }; // конус лапши: ±11°, до 85 м
 export class Items {
   // hit(r, kind): что делать, когда попали в свою машину; fx: искры и брызги
   constructor(scene, track) {
@@ -58,6 +58,8 @@ export class Items {
   take(i) { if (this.off[i] > 0) return false; this.off[i] = 9; return true; }
   // кого видно для броска: ближайший впереди, иначе ближайший сзади
   target(r, racers) { let b = null, bd = 1e9; for (const q of racers) { if (q === r || !q.o || q.fin || q.o.tumble) continue; const d = q.o.s - r.o.s, k = d > -3 ? Math.max(0, d) : -d * 2 + 60; if (d < 150 && d > -50 && k < bd) { bd = k; b = q; } } return b; }
+  // лапша: только тот, кого держишь перед собой в узком конусе — куда смотрит камера, туда и бросок
+  aimAt(r, racers) { const o = r.o; if (!o) return null; const w = (a) => Math.atan2(Math.sin(a), Math.cos(a)), v = Math.hypot(o.vx || 0, o.vz || 0), dir = o.yaw + (v > 4 ? Math.max(-1.2, Math.min(1.2, w(Math.atan2(o.vx, -o.vz) - o.yaw))) * 0.62 : 0); let b = null, bo = 1; for (const q of racers) { const e = q.o; if (q === r || !e || q.fin || e.tumble || Math.abs(e.y - o.y) > 8) continue; const dx = e.x - o.x, dz = e.z - o.z, d = Math.hypot(dx, dz); if (d < 3 || d > CONE.far) continue; const k = Math.abs(w(Math.atan2(dx, -dz) - dir)) / Math.max(CONE.half, Math.min(0.4, 1.7 / d)); if (k < bo) { bo = k; b = q; } } return b; }
   // суши: падает на дорогу перед целью и раскатывает за собой полосу нори
   aimRoll(to) { const T = this.track, o = to.o, p = T.project(o.x, o.z, Math.round(o.s / 2)), v = Math.hypot(o.vx || 0, o.vz || 0); return [Math.min((T.finishI - 14) * 2, o.s + 6 + Math.min(52, v * 1.45)), Math.max(-p.p.hw + 1.6, Math.min(p.p.hw - 1.6, p.lat))]; }
   // никого рядом: суши раскатывается впереди по своей полосе, лапша летит вдоль дороги

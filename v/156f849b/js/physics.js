@@ -134,7 +134,7 @@ export class Car {
     if (this.limiting) {
       this.limT -= dt; if (this.limT <= 0) {
         const L = LIMITERS[this.limType], n = ++this.limN, R = ((Math.sin(n * 91.7) * 43758.5) % 1 + 1) % 1, k = L[2] * (auto && !inp.rev ? 0.6 : 1); this.limT = 1 / L[0] * (1 + (R - 0.5) * 2 * L[1]);
-        const hk = this.wallT > 0 ? 0 : Math.max(0, 1 - this.dmgTotal * 2.5); /* побитая машина не подпрыгивает */ this.hopV += 0.75 * k * hk; this.hopP += 0.32 * k * hk * (R > 0.3 ? 1 : -0.6); if (this.grounded && v > 4) this.r += (R - 0.5) * 1.5 * L[3] * k * (0.4 + this.d); this.bangs++; this.events.push({ k: 'bang', v: k, q: R });
+        const hk = this.wallT > 0 ? 0 : Math.max(0, 1 - this.dmgTotal * 2.5); /* побитая машина не подпрыгивает */ const jp = !inp.rev ? 0 : v < 6 ? 2 : 1; /* в долгом заносе отсечка включается сама — кузов при этом не прыгает; стоя на месте с Shift машина приплясывает */ this.hopV += 0.75 * k * hk * jp; this.hopP += 0.32 * k * hk * jp * (R > 0.3 ? 1 : -0.6); if (this.grounded && v > 4) this.r += (R - 0.5) * 1.5 * L[3] * k * (0.4 + this.d); this.bangs++; this.events.push({ k: 'bang', v: k, q: R });
       }
     } else this.limT = 0;
     this.hopV += (-this.hop * 260 - this.hopV * 13) * dt; this.hop = Math.max(-0.03, this.hop + this.hopV * dt); this.hopA = (this.hopA || 0) + (this.hopP - (this.hopA || 0) * 9) * dt * 6; this.hopP *= 1 - Math.min(1, dt * 9);

@@ -135,9 +135,9 @@ export function createCar(cfg, opt = {}) {
   // каждое колесо стоит на земле само; кузов наклоняется вслед за колёсами, а не подпрыгивает целиком над ними
   const lift = new Float32Array(4); let rise = 0, squash = 0, tiltP = 0, tiltR = 0;
   function plant(k = 1) {
-    v2.set(0, 1, 0).applyQuaternion(group.quaternion); const ok = groundAt && v2.y > .8, S = B.M.S;
-    for (let i = 0; i < 4; i++) { let y = 0; if (ok) { v1.set((i & 1 ? 1 : -1) * B.trackX, 0, i < 2 ? S.zF : S.zR).applyQuaternion(group.quaternion).add(group.position); y = (num(groundAt(v1.x, v1.z)) - v1.y) / v2.y; y = y < -.3 ? -.05 : clamp(y, -.07, .45); } lift[i] = y; }
-    const [a, b, c2, d] = lift, mid = (a + b + c2 + d) / 4, pf = (a + b - c2 - d) / 4, pr = (b + d - a - c2) / 4, twist = Math.abs(a + d - b - c2) / 4, up = Math.max(0, mid + twist + Math.abs(pf) + Math.abs(pr) - .05), on = Math.min(1, up * 12);
+    v2.set(0, 1, 0).applyQuaternion(group.quaternion); const ok = groundAt && v2.y > .8, S = B.M.S; let ov = -9;
+    for (let i = 0; i < 4; i++) { let y = 0; if (ok) { v1.set((i & 1 ? 1 : -1) * B.trackX, 0, i < 2 ? S.zF : S.zR).applyQuaternion(group.quaternion).add(group.position); y = (num(groundAt(v1.x, v1.z)) - v1.y) / v2.y; ov = Math.max(ov, groundAt.over ?? 9); y = y < -.3 ? -.05 : clamp(y, -.07, .45); } lift[i] = y; }
+    const [a, b, c2, d] = lift, mid = (a + b + c2 + d) / 4, pf = (a + b - c2 - d) / 4, pr = (b + d - a - c2) / 4, twist = Math.abs(a + d - b - c2) / 4, up = Math.max(0, mid + twist + Math.abs(pf) + Math.abs(pr) - .05), on = Math.min(1, up * 12) * clamp(ov * 2 + .4, 0, 1); // на полотне и у перил кузов держит дорога: на спирали его не трясёт
     rise += (Math.max(0, mid + twist - .05) * on - rise) * k; tiltP += (Math.atan2(pf * 2, S.zR - S.zF) * on - tiltP) * k; tiltR += (Math.atan2(pr * 2, B.trackX * 2) * on - tiltR) * k;
   }
   // пятно неона и тень ложатся на рельеф под машиной
