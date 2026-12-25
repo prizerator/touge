@@ -57,7 +57,8 @@ function loadWorld(s) {
 }
 // смена сцены без темноты: старый кадр держится поверх, пока готовится новый
 let wipeIn = 0, snapReq = null;
-function swap(fn) { if (!world || !last0) { fn(); return; } snapReq = fn; }
+let soft = false; // в меню вид за ним меняется мягким проявлением, без красной полосы
+function swap(fn, gentle = false) { if (!world || !last0) { fn(); return; } soft = gentle; snapReq = fn; }
 // --- участники
 const racers = []; // {key,name,cfg,car|remote,bot,score,model,me,col,...}
 let me = null, state = 'menu', goAt = 0, raceT = 0, solo = true, paused = false, finished = false, shown = false, camMode = 0, order = [];
@@ -92,10 +93,11 @@ function skipIntro() { if (introT() < 0 || paused) return; if (solo) endIntro();
 function startSolo(again) { net.cancel(); solo = true; const l = [{ key: 'me', me: true, name: prof.name, cfg }]; for (let i = 0; i < (set.mode === 'chill' ? 0 : set.bots); i++) l.push({ key: 'b' + i, isBot: i + 1, name: BOTN[i], cfg: botCfg(i) }); begin(set, l, undefined, again !== true); }
 function toMenu() { solo = true; chill = false; swap(() => { state = 'menu'; loadWorld(set); showroom(); menuMain(); }); }
 const setActs = (done, s = set) => ({ level: (v) => done({ level: +v }), track: (v) => done(v === 'drag' && s.mode === 'chill' ? { track: v, mode: 'race' } : { track: v }), time: (v) => done({ time: v }), weather: (v) => done({ weather: v }), bots: (v) => done({ bots: +v }), mode: (v) => done(v === 'chill' ? { mode: v, time: 'night', weather: 'clear', ...(s.track === 'drag' ? { track: 'sakura' } : {}) } : { mode: v }) });
-function applySet(ch) { Object.assign(set, ch); save(); swap(() => { const nt = wid(set) !== worldId; loadWorld(set); if (nt) showroom(); }); }
+const sameView = (s) => wid(s) === worldId && s.time === cur.time && s.weather === cur.weather;
+function applySet(ch) { Object.assign(set, ch); save(); if (sameView(set) && !snapReq) { cur = { ...set }; return; } swap(() => { const nt = wid(set) !== worldId; loadWorld(set); if (nt) showroom(); }, true); }
 let codeIn = '';
 function menuMain() {
-  ui.main({ name: prof.name, set, code: codeIn }, { ...ui.volActs, gfx: setGfx, names: () => setNames(), name: (v) => { v = v.trim(); if (v) { prof.name = v; save(); } }, code: (v) => { codeIn = v; }, solo: () => startSolo(), host: () => joinRoom(''), join: () => (codeIn.trim().length === 6 ? joinRoom(codeIn.trim().toUpperCase()) : ui.toast('Type the 6 letter code')), garage: () => garage(menuMain), ...setActs((c) => { applySet(c); menuMain(); }) });
+  ui.main({ name: prof.name, set, code: codeIn }, { ...ui.volActs, gfx: setGfx, names: () => setNames(), name: (v) => { v = v.trim(); if (v) { prof.name = v; save(); } }, code: (v) => { codeIn = v; }, solo: () => startSolo(), host: () => joinRoom(''), join: () => (codeIn.trim().length === 6 ? joinRoom(codeIn.trim().toUpperCase()) : ui.toast('Type the 6 letter code')), garage: () => garage(menuMain), ...setActs((c) => { applySet(c); ui.repick(set); }) });
 }
 const LIM = [{ id: 'stock', name: 'Factory', hint: 'its own for every car', pic: 'pop:?' }, { id: 'street', name: 'Even', hint: 'pop, pop, pop', pic: 'pop:55555555' }, { id: 'antilag', name: 'Bangs', hint: 'loud and random', pic: 'pop:93070948' }, { id: 'crackle', name: 'Crackle', hint: 'quiet, like a campfire', pic: 'pop:23123213' }, { id: 'rally', name: 'Jumper', hint: 'rare, the car hops', pic: 'pop:90009000' }, { id: 'rotary', name: 'Sewing machine', hint: 'thin and fast', pic: 'pop:4647464746474647' }, { id: 'v8', name: 'Thunder', hint: 'deep and heavy', pic: 'pop:808080' }];
 const VOICES = [{ id: 'mix', name: 'All three', hint: 'a new voice each time', pic: 'kan:皆' }, { id: 'sam', name: 'Samurai', hint: 'old warrior, deep', pic: 'kan:侍' }, { id: 'ryu', name: 'Ryu', hint: 'young street racer', pic: 'kan:竜' }, { id: 'kano', name: 'Kano', hint: 'cute anime girl', pic: 'kan:花' }];
@@ -167,7 +169,7 @@ function tune(raw) {
   if (f > 50 || bench.bad > 1 || gfx.done) return; const fx = post && !post.low, h = pr * innerHeight, t = { f, k: gfx.k, fx: false };
   if (fx && (h <= 1200 || bench.bad)) { t.fx = true; gfx.low = true; post.setQuality('low'); } else if (h > 760) { gfx.k *= Math.max(0.8, 740 / h); resize(); } else return; bench.trial = t; bench.t = -0.8;
 }
-function lobbyWorld() { swap(() => { const r = net.room; if (!r) return; const nt = wid(r.set) !== worldId; loadWorld(r.set); if (nt || racers.length !== 1) showroom(); }); }
+function lobbyWorld() { swap(() => { const r = net.room; if (!r) return; const nt = wid(r.set) !== worldId; loadWorld(r.set); if (nt || racers.length !== 1) showroom(); }, true); }
 let lastGo = 0;
 // прогулка с друзьями: кто вошёл — появляется на дороге, кто вышел — исчезает
 function riders(m) {
@@ -473,7 +475,7 @@ function frame(now) {
   if (state === 'race') hints(dt); else ui.hint('');
   const L = world.lampAt && nk > 0.2 ? world.lampAt(o.x, o.z) * nk : 0; lamp.intensity = L * 14; if (L) lamp.position.set(o.x, o.y + 3.6, o.z);
   if (state === 'garage') thumbs?.step(); const view = state === 'garage' ? tuner.scene : scene; if (post) { post.blur = drag && state === 'race' && !paused ? clamp((me.car.v - 28) / 42, 0, 1.1) + (me.car.nosT > 0 ? 0.45 : me.car.slingT > 0 ? 0.3 : 0) : 0; post.render(view, cam, dt); } else renderer.render(view, cam); last0 = 1;
-  if (snapReq) { const f = snapReq; snapReq = null; ui.freeze(renderer.domElement); wipeIn = 3; requestAnimationFrame(() => setTimeout(() => { f(); last = performance.now(); }, 0)); } else if (wipeIn > 0 && --wipeIn === 0) ui.wipe();
+  if (snapReq) { const f = snapReq; snapReq = null; ui.freeze(renderer.domElement); wipeIn = 3; requestAnimationFrame(() => setTimeout(() => { f(); last = performance.now(); }, 0)); } else if (wipeIn > 0 && --wipeIn === 0) ui.wipe(soft);
   // если медленно — снижаем чёткость, а не плавность
   if (raw < 0.2) fps += (1 / Math.max(raw, 0.001) - fps) * 0.03; if (now > 5000) tune(raw);
 }
