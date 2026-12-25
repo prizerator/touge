@@ -1,0 +1,82 @@
+[
+ {
+  "name": "sakura1290",
+  "url": "http://localhost:8700/?go=1&track=sakura&time=sunset&bots=3&level=3&q=low",
+  "w": 640,
+  "h": 360,
+  "steps": [
+   {
+    "js": "new Promise(r=>{const i=setInterval(()=>{if(window.__g&&(__g.raceT>0.3)){clearInterval(i);r('ok')}},30)})"
+   },
+   {
+    "js": "__g.auto();__g.racers.forEach((r,k)=>r.car.place(1290-k*4,k%2?3:-3));0"
+   },
+   {
+    "wait": 1
+   },
+   {
+    "js": "new Promise(r=>{const out=[],t0=performance.now();let was=0,n=0;const go=()=>{n++;for(const q of __g.racers){const g=q.model.group,c=q.car;if(q.o.tumble)continue;const h=Math.max(...g.children.map(c=>Math.abs(c.position.y)));if(h>.06&&out.length<26&&(q.lh||0)<=.06)out.push(((performance.now()-t0)/1000).toFixed(1)+' '+q.name.slice(0,3)+' i'+c.pr.i+(c.pr.p.br?'br':'')+(c.pr.p.tn?'tn':'')+' lat'+c.pr.lat.toFixed(1)+'/'+c.pr.hw.toFixed(1)+' h'+h.toFixed(2)+' v'+c.speed.toFixed(0)+' p'+c.pitch.toFixed(2)+' r'+c.roll.toFixed(2)+' '+c.pr.p.side[c.pr.lat>0?1:-1]);q.lh=h;q.mh=Math.max(q.mh||0,c.pr.p.br?h:0)}if(performance.now()-t0<28000)requestAnimationFrame(go);else r(n+' max on bridge '+__g.racers.map(q=>q.mh.toFixed(2)).join('/')+'\\n'+out.join('\\n'))};go()})"
+   }
+  ]
+ },
+ {
+  "name": "sakura460",
+  "url": "http://localhost:8700/?go=1&track=sakura&time=sunset&bots=3&level=3&q=low",
+  "w": 640,
+  "h": 360,
+  "steps": [
+   {
+    "js": "new Promise(r=>{const i=setInterval(()=>{if(window.__g&&(__g.raceT>0.3)){clearInterval(i);r('ok')}},30)})"
+   },
+   {
+    "js": "__g.auto();__g.racers.forEach((r,k)=>r.car.place(460-k*4,k%2?3:-3));0"
+   },
+   {
+    "wait": 1
+   },
+   {
+    "js": "new Promise(r=>{const out=[],t0=performance.now();let was=0,n=0;const go=()=>{n++;for(const q of __g.racers){const g=q.model.group,c=q.car;if(q.o.tumble)continue;const h=Math.max(...g.children.map(c=>Math.abs(c.position.y)));if(h>.06&&out.length<26&&(q.lh||0)<=.06)out.push(((performance.now()-t0)/1000).toFixed(1)+' '+q.name.slice(0,3)+' i'+c.pr.i+(c.pr.p.br?'br':'')+(c.pr.p.tn?'tn':'')+' lat'+c.pr.lat.toFixed(1)+'/'+c.pr.hw.toFixed(1)+' h'+h.toFixed(2)+' v'+c.speed.toFixed(0)+' p'+c.pitch.toFixed(2)+' r'+c.roll.toFixed(2)+' '+c.pr.p.side[c.pr.lat>0?1:-1]);q.lh=h;q.mh=Math.max(q.mh||0,c.pr.p.br?h:0)}if(performance.now()-t0<28000)requestAnimationFrame(go);else r(n+' max on bridge '+__g.racers.map(q=>q.mh.toFixed(2)).join('/')+'\\n'+out.join('\\n'))};go()})"
+   }
+  ]
+ },
+ {
+  "name": "momiji130",
+  "url": "http://localhost:8700/?go=1&track=momiji&time=sunset&bots=3&level=3&q=low",
+  "w": 640,
+  "h": 360,
+  "steps": [
+   {
+    "js": "new Promise(r=>{const i=setInterval(()=>{if(window.__g&&(__g.raceT>0.3)){clearInterval(i);r('ok')}},30)})"
+   },
+   {
+    "js": "__g.auto();__g.racers.forEach((r,k)=>r.car.place(130-k*4,k%2?3:-3));0"
+   },
+   {
+    "wait": 1
+   },
+   {
+    "js": "new Promise(r=>{const out=[],t0=performance.now();let was=0,n=0;const go=()=>{n++;for(const q of __g.racers){const g=q.model.group,c=q.car;if(q.o.tumble)continue;const h=Math.max(...g.children.map(c=>Math.abs(c.position.y)));if(h>.06&&out.length<26&&(q.lh||0)<=.06)out.push(((performance.now()-t0)/1000).toFixed(1)+' '+q.name.slice(0,3)+' i'+c.pr.i+(c.pr.p.br?'br':'')+(c.pr.p.tn?'tn':'')+' lat'+c.pr.lat.toFixed(1)+'/'+c.pr.hw.toFixed(1)+' h'+h.toFixed(2)+' v'+c.speed.toFixed(0)+' p'+c.pitch.toFixed(2)+' r'+c.roll.toFixed(2)+' '+c.pr.p.side[c.pr.lat>0?1:-1]);q.lh=h;q.mh=Math.max(q.mh||0,c.pr.p.br?h:0)}if(performance.now()-t0<28000)requestAnimationFrame(go);else r(n+' max on bridge '+__g.racers.map(q=>q.mh.toFixed(2)).join('/')+'\\n'+out.join('\\n'))};go()})"
+   }
+  ]
+ },
+ {
+  "name": "yuki270",
+  "url": "http://localhost:8700/?go=1&track=yuki&time=sunset&bots=3&level=3&q=low",
+  "w": 640,
+  "h": 360,
+  "steps": [
+   {
+    "js": "new Promise(r=>{const i=setInterval(()=>{if(window.__g&&(__g.raceT>0.3)){clearInterval(i);r('ok')}},30)})"
+   },
+   {
+    "js": "__g.auto();__g.racers.forEach((r,k)=>r.car.place(270-k*4,k%2?3:-3));0"
+   },
+   {
+    "wait": 1
+   },
+   {
+    "js": "new Promise(r=>{const out=[],t0=performance.now();let was=0,n=0;const go=()=>{n++;for(const q of __g.racers){const g=q.model.group,c=q.car;if(q.o.tumble)continue;const h=Math.max(...g.children.map(c=>Math.abs(c.position.y)));if(h>.06&&out.length<26&&(q.lh||0)<=.06)out.push(((performance.now()-t0)/1000).toFixed(1)+' '+q.name.slice(0,3)+' i'+c.pr.i+(c.pr.p.br?'br':'')+(c.pr.p.tn?'tn':'')+' lat'+c.pr.lat.toFixed(1)+'/'+c.pr.hw.toFixed(1)+' h'+h.toFixed(2)+' v'+c.speed.toFixed(0)+' p'+c.pitch.toFixed(2)+' r'+c.roll.toFixed(2)+' '+c.pr.p.side[c.pr.lat>0?1:-1]);q.lh=h;q.mh=Math.max(q.mh||0,c.pr.p.br?h:0)}if(performance.now()-t0<28000)requestAnimationFrame(go);else r(n+' max on bridge '+__g.racers.map(q=>q.mh.toFixed(2)).join('/')+'\\n'+out.join('\\n'))};go()})"
+   }
+  ]
+ }
+]
